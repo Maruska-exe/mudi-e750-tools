@@ -37,17 +37,52 @@ cd /tmp
 curl -L https://github.com/Maruska-exe/mudi-e750-tools/archive/refs/heads/main.tar.gz | tar -xzf -
 cd mudi-e750-tools-main
 sh install.sh
-vi /etc/mudi-tools.conf      # set your ntfy topics (see below)
 ```
 
-Then install the **ntfy** app on your phone and subscribe to `NTFY_TOPIC`.
+The installer generates **random, secret ntfy topic names** for you and prints
+them at the end. Install the **ntfy** app on your phone and subscribe (+) to
+the printed `NTFY_TOPIC` (notifications) and `NTFY_CMD_TOPIC` (remote
+power-off). That's it - no file editing needed.
+
+Forgot the topics? Show them again with:
+
+```sh
+grep NTFY_ /etc/mudi-tools.conf
+```
+
+### Changing settings without an editor
+
+Every setting lives in `/etc/mudi-tools.conf`. If you don't know `vi`, change
+any value with one `sed` command (`NAME` = setting, `VALUE` = new value):
+
+```sh
+sed -i 's|^NAME=.*|NAME=VALUE|' /etc/mudi-tools.conf
+```
+
+Examples:
+
+```sh
+# power-off word in your language
+sed -i 's|^OFF_WORD=.*|OFF_WORD=vypni|' /etc/mudi-tools.conf
+# warn at 25 % battery instead of 20 %
+sed -i 's|^BAT_WARN=.*|BAT_WARN=25|' /etc/mudi-tools.conf
+# turn ON sending SMS via ntfy (generates a random topic and shows it)
+T=mudi-sms-$(head -c 12 /dev/urandom | hexdump -v -e '12/1 "%02x"')
+sed -i "s|^NTFY_SMS_TOPIC=.*|NTFY_SMS_TOPIC=$T|" /etc/mudi-tools.conf
+grep NTFY_SMS_TOPIC /etc/mudi-tools.conf
+# add a country code so you can type numbers without it
+sed -i 's|^SMS_DEFAULT_CC=.*|SMS_DEFAULT_CC=420|' /etc/mudi-tools.conf
+```
+
+Changes take effect within a minute, no restart needed.
 
 Don't want some feature? Delete its line in LuCI → System → Scheduled Tasks.
 Remove everything with `sh uninstall.sh`.
 
 ### Configuration (`/etc/mudi-tools.conf`)
 
-* `NTFY_TOPIC` / `NTFY_CMD_TOPIC` – **two different long random names.**
+* `NTFY_TOPIC` / `NTFY_CMD_TOPIC` – **two different long random names**
+  (the installer creates them for you).
   On public ntfy.sh, topic names are the only protection: whoever knows
   `NTFY_TOPIC` reads your notifications (including SMS text!), whoever knows
   `NTFY_CMD_TOPIC` can switch your router off. Messages are **not end-to-end
@@ -65,8 +100,8 @@ the first ~7 minutes after boot, so an old message can't switch it off again.
 
 ### Sending SMS (opt-in)
 
-Set `NTFY_SMS_TOPIC` (a third random name) in the config, subscribe to it in
-the ntfy app and post a message like `420777123456 Hello from the road`.
+Set `NTFY_SMS_TOPIC` (a third random name – see the `sed` example above, it
+generates one for you), subscribe to it in the ntfy app and post a message like `420777123456 Hello from the road`.
 Within a minute the router sends it and reports the result to `NTFY_TOPIC`.
 
 Safeguards: full international numbers only (premium short codes can't pass),
@@ -127,8 +162,11 @@ data na displeji.
 
 **Instalace:** potřebuješ přístup do příkazové řádky routeru (SSH, nebo webový
 terminál: GL panel → Applications → Plug-ins → `luci-app-ttyd`, pak LuCI →
-Services → Terminal). Pak stačí příkazy ze sekce *Install* výše a vyplnit
-`/etc/mudi-tools.conf`.
+Services → Terminal). Pak stačí příkazy ze sekce *Install* výše. Instalátor
+sám vygeneruje tajné náhodné názvy ntfy kanálů a na konci je vypíše, takže je
+jen přidáš do aplikace ntfy. Nic se nemusí editovat. Kdo chce něco změnit
+(třeba vypínací slovo na `vypni`), najde hotové příkazy v sekci *Changing
+settings without an editor*.
 
 **Pozor:** názvy ntfy kanálů fungují jako hesla. Kdo zná `NTFY_TOPIC`, čte
 tvoje notifikace včetně textu SMS. Kdo zná `NTFY_CMD_TOPIC`, může ti vypnout

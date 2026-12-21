@@ -23,6 +23,10 @@ keep /etc/hotplug.d/iface/99-mudi-qsclk
 echo "== config"
 if [ ! -f /etc/mudi-tools.conf ]; then
   cp mudi-tools.conf.example /etc/mudi-tools.conf
+  # generate long random topic names so nobody has to edit the file
+  r() { head -c 12 /dev/urandom | hexdump -v -e '12/1 "%02x"'; }
+  sed -i "s|^NTFY_TOPIC=.*|NTFY_TOPIC=mudi-$(r)|" /etc/mudi-tools.conf
+  sed -i "s|^NTFY_CMD_TOPIC=.*|NTFY_CMD_TOPIC=mudi-cmd-$(r)|" /etc/mudi-tools.conf
   NEWCONF=1
 fi
 keep /etc/mudi-tools.conf
@@ -46,8 +50,10 @@ add "* * * * *"   /usr/bin/mudi-ntfy2sms.sh   # inactive until NTFY_SMS_TOPIC is
 
 echo
 echo "Done."
-if [ -n "$NEWCONF" ]; then
-  echo ">>> NOW EDIT /etc/mudi-tools.conf (ntfy topics, modem names) <<<"
-  echo ">>> Nothing will notify you until you do.                      <<<"
-fi
+[ -n "$NEWCONF" ] && echo "A new config with random ntfy topics was created: /etc/mudi-tools.conf"
+echo
+echo "Your ntfy topics - subscribe to them in the ntfy app, keep them SECRET:"
+grep -E '^NTFY_(TOPIC|CMD_TOPIC|SMS_TOPIC)=' /etc/mudi-tools.conf
+echo "  NTFY_TOPIC     = notifications (battery, temperature, outages, SMS)"
+echo "  NTFY_CMD_TOPIC = post the OFF_WORD here to power the router off"
 echo "Remove any feature you don't want from $CRON (System -> Scheduled Tasks in LuCI)."
