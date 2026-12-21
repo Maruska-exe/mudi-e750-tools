@@ -12,6 +12,15 @@ NTFY_CMD_TOPIC=CHANGE-ME-random-command-topic
 # Message that powers the router off when posted to NTFY_CMD_TOPIC
 OFF_WORD=poweroff
 
+# ---- send SMS via ntfy (opt-in) ----------------------------------------------
+# Post "NUMBER TEXT" here and the router sends the SMS. Leave EMPTY to disable.
+# Use a THIRD random name - whoever knows it can send SMS from your SIM.
+NTFY_SMS_TOPIC=
+SMS_MAX=20           # max SMS per day
+SMS_DEFAULT_CC=      # e.g. 420 -> "777123456" is sent to 420777123456
+# Optional whitelist: create /etc/mudi-ntfy2sms.allow (one number per line,
+# with country code) and only those numbers will be allowed.
+
 # ---- modem (defaults for GL-E750 / Mudi with the built-in modem) ----------
 # Check with: ubus list "network.interface.*"  and  ls /etc/spool/sms/incoming/
 MODEM_BUS=1-1.2

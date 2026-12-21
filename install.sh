@@ -10,7 +10,7 @@ KEEP=/etc/sysupgrade.conf
 keep() { grep -qxF "$1" $KEEP 2>/dev/null || echo "$1" >> $KEEP; }
 
 echo "== scripts"
-for s in mudi-battery mudi-temp mudi-display mudi-remote-off mudi-watchdog mudi-sms2ntfy; do
+for s in mudi-battery mudi-temp mudi-display mudi-remote-off mudi-watchdog mudi-sms2ntfy mudi-ntfy2sms; do
   cp "scripts/$s.sh" "/usr/bin/$s.sh"
   chmod +x "/usr/bin/$s.sh"
   keep "/usr/bin/$s.sh"
@@ -27,6 +27,7 @@ if [ ! -f /etc/mudi-tools.conf ]; then
 fi
 keep /etc/mudi-tools.conf
 keep /etc/mudi-sms2ntfy.seen
+keep /etc/mudi-ntfy2sms.allow
 
 echo "== cron"
 touch $CRON
@@ -39,6 +40,7 @@ add "* * * * *"   /usr/bin/mudi-display.sh
 add "*/5 * * * *" /usr/bin/mudi-remote-off.sh
 add "*/2 * * * *" /usr/bin/mudi-watchdog.sh
 add "* * * * *"   /usr/bin/mudi-sms2ntfy.sh
+add "* * * * *"   /usr/bin/mudi-ntfy2sms.sh   # inactive until NTFY_SMS_TOPIC is set
 /etc/init.d/cron enable
 /etc/init.d/cron restart
 

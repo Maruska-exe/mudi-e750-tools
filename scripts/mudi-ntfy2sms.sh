@@ -1,0 +1,56 @@
+#!/bin/sh
+# ntfy -> SMS: post "NUMBER TEXT" to NTFY_SMS_TOPIC and the router sends it
+# from its SIM (UTF-8 / diacritics supported). Opt-in: does nothing while
+# NTFY_SMS_TOPIC is empty. Every result (sent / refused + reason) is reported
+# to NTFY_TOPIC. Run every minute from cron.
+. /etc/mudi-tools.conf
+[ -n "$NTFY_SMS_TOPIC" ] || exit 0
+
+WL=/etc/mudi-ntfy2sms.allow          # optional whitelist, one number per line
+SINCE=/etc/mudi-ntfy2sms.since
+CNT=/tmp/mudi_ntfy2sms.count
+MAX=${SMS_MAX:-20}
+OUT=/etc/spool/sms/outgoing/$MODEM_BUS
+TMP=/etc/spool/sms/mudi_ntfy2sms.tmp  # same filesystem as OUT -> atomic mv
+J=/tmp/mudi_ntfy2sms.json
+
+note() { curl -s -d "$1" "$NTFY_SERVER/$NTFY_TOPIC" >/dev/null; }
+
+# first run: only remember "now", never replay old commands
+if [ ! -f $SINCE ]; then date +%s > $SINCE; exit 0; fi
+
+curl -sf "$NTFY_SERVER/$NTFY_SMS_TOPIC/json?poll=1&since=$(cat $SINCE)" > $J || exit 0
+NOW=$(date +%s)
+
+while read -r line; do
+  [ "$(jsonfilter -s "$line" -e '@.event')" = "message" ] || continue
+  T=$(jsonfilter -s "$line" -e '@.time')
+  ID=$(jsonfilter -s "$line" -e '@.id')
+  MSG=$(jsonfilter -s "$line" -e '@.message')
+  echo $((T + 1)) > $SINCE           # each command is processed at most once
+
+  # don't fire a queue of stale SMS after the router was offline for a while
+  if [ $((NOW - T)) -gt 600 ]; then note "SMS NOT SENT: command older than 10 min"; continue; fi
+
+  NUM=$(echo "${MSG%% *}" | tr -d '+')
+  TXT=${MSG#* }
+  if [ -n "$SMS_DEFAULT_CC" ] && [ ${#NUM} -le 10 ]; then NUM="$SMS_DEFAULT_CC${NUM#0}"; fi
+
+  # full international numbers only (also blocks premium short codes)
+  if ! echo "$NUM" | grep -qE '^[0-9]{11,15}$' || [ "$TXT" = "$MSG" ] || [ -z "$TXT" ]; then
+    note "SMS NOT SENT: format is NUMBER TEXT"; continue
+  fi
+  if [ -f $WL ] && ! grep -qx "$NUM" $WL; then
+    note "SMS NOT SENT: +$NUM is not whitelisted"; continue
+  fi
+
+  D=$(date +%Y%m%d); N=0
+  [ "$(cut -d' ' -f1 $CNT 2>/dev/null)" = "$D" ] && N=$(cut -d' ' -f2 $CNT)
+  if [ "$N" -ge "$MAX" ]; then note "SMS NOT SENT: daily limit of $MAX reached"; continue; fi
+  echo "$D $((N + 1))" > $CNT
+
+  # smstools3 converts UTF-8 to UCS2 by itself when told so in the header
+  printf 'To: %s\nAlphabet: UTF-8\n\n%s\n' "$NUM" "$TXT" > $TMP && mv $TMP "$OUT/ntfy2sms_$ID"
+  note "SMS to +$NUM queued ($((N + 1))/$MAX today)"
+done < $J
+rm -f $J

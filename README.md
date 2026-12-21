@@ -23,6 +23,7 @@ Everything runs on the stock GL.iNet firmware: plain BusyBox `sh`, cron and
 | `mudi-temp.sh` | every 2 min | Warns at 45 °C, urgent alert at 51 °C, with hysteresis (no spam) |
 | `mudi-remote-off.sh` | every 5 min | Power the router off from anywhere by posting a word to a private ntfy topic (works behind CGNAT) |
 | `mudi-sms2ntfy.sh` | every minute | Forwards every SMS (incl. diacritics / UCS2) to ntfy, then marks it read so the envelope icon disappears |
+| `mudi-ntfy2sms.sh` | every minute | **Opt-in.** Send an SMS from the router's SIM by posting `NUMBER TEXT` to a private ntfy topic (UTF-8/diacritics, daily limit, optional whitelist, stale commands ignored) |
 | `mudi-display.sh` | every minute | Battery %, temperature and charge cycles on the OLED (last screen, short-press the button) |
 
 ## Install
@@ -62,6 +63,18 @@ Post the word set in `OFF_WORD` (default `poweroff`) to `NTFY_CMD_TOPIC`
 from the ntfy app. The router checks every 5 minutes. Commands are ignored for
 the first ~7 minutes after boot, so an old message can't switch it off again.
 
+### Sending SMS (opt-in)
+
+Set `NTFY_SMS_TOPIC` (a third random name) in the config, subscribe to it in
+the ntfy app and post a message like `420777123456 Hello from the road`.
+Within a minute the router sends it and reports the result to `NTFY_TOPIC`.
+
+Safeguards: full international numbers only (premium short codes can't pass),
+at most `SMS_MAX` per day (default 20), commands older than 10 minutes are
+dropped, each command is processed once. For extra safety create
+`/etc/mudi-ntfy2sms.allow` with one allowed number per line.
+⚠️ Anyone who knows `NTFY_SMS_TOPIC` can send SMS from your SIM.
+
 ## Findings (things we learned the hard way)
 
 * **The GL firmware doesn't really watch the connection.** Its
@@ -84,6 +97,10 @@ the first ~7 minutes after boot, so an old message can't switch it off again.
 * **"Mark as read" in the GL UI = moving the file** from
   `/etc/spool/sms/incoming/<bus>/` to `/etc/spool/sms/storage/<bus>/`.
   The OLED envelope icon follows the `incoming` folder.
+* **Sending SMS = dropping a file** into `/etc/spool/sms/outgoing/<bus>/`
+  (`To: <number>`, blank line, text). With the header `Alphabet: UTF-8`
+  smstools3 converts the text to UCS2 by itself. Write the file on the same
+  filesystem first and `mv` it in, so smsd never picks up a half-written file.
 * **smsd's real config is generated** to `/tmp/smstools.cfg` at every start
   (`/etc/smsd.conf` is only a template), so the forwarder polls the spool folder
   instead of hooking into smsd.
@@ -105,7 +122,8 @@ MIT
 Sada skriptů pro **GL.iNet GL-E750 (Mudi)**, které z něj udělají
 samoobslužný router: notifikace na mobil přes ntfy, hlídání výpadků internetu
 s automatickým restartem modemu, hlídání baterie a teploty, vzdálené vypnutí,
-přeposílání SMS (i s diakritikou) a živá data na displeji.
+přeposílání SMS (i s diakritikou), odesílání SMS přes ntfy (volitelné) a živá
+data na displeji.
 
 **Instalace:** potřebuješ přístup do příkazové řádky routeru (SSH, nebo webový
 terminál: GL panel → Applications → Plug-ins → `luci-app-ttyd`, pak LuCI →
