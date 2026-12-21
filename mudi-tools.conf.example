@@ -1,0 +1,26 @@
+# mudi-e750-tools configuration
+# Copy to /etc/mudi-tools.conf and edit. NEVER publish your real copy:
+# ntfy topic names work like passwords (anyone who knows them can read
+# your notifications, and the command topic can power off your router).
+
+# ---- ntfy -----------------------------------------------------------------
+NTFY_SERVER=https://ntfy.sh
+# Notifications (battery, temperature, outages, SMS). Use a long random name.
+NTFY_TOPIC=CHANGE-ME-random-notify-topic
+# Commands to the router (remote power-off). Use a DIFFERENT random name.
+NTFY_CMD_TOPIC=CHANGE-ME-random-command-topic
+# Message that powers the router off when posted to NTFY_CMD_TOPIC
+OFF_WORD=poweroff
+
+# ---- modem (defaults for GL-E750 / Mudi with the built-in modem) ----------
+# Check with: ubus list "network.interface.*"  and  ls /etc/spool/sms/incoming/
+MODEM_BUS=1-1.2
+MODEM_IFACE=modem_1_1_2
+WWAN_DEV=wwan0
+
+# ---- thresholds -------------------------------------------------------------
+BAT_WARN=20      # % - warn once when discharging
+BAT_OFF=10       # % - notify and power off
+TEMP_WARN=45     # C - warn once
+TEMP_CRIT=51     # C - urgent warning
+TEMP_RESET=40    # C - re-arm both warnings below this

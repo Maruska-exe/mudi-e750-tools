@@ -1,0 +1,8 @@
+# OpenWrt hotplug script -> /etc/hotplug.d/iface/99-mudi-qsclk
+# Disables the Quectel modem sleep mode (AT+QSCLK=0,0) every time the modem
+# interface comes up. The setting is not stored in the modem and is lost on
+# every reboot, standby toggle or modem reset.
+. /etc/mudi-tools.conf
+if [ "$ACTION" = "ifup" ] && [ "$INTERFACE" = "$MODEM_IFACE" ]; then
+  (sleep 10; gl_modem -B "$MODEM_BUS" AT 'AT+QSCLK=0,0' | logger -t mudi-qsclk) &
+fi

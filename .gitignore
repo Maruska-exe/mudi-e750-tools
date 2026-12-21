@@ -1,0 +1,4 @@
+# never commit your real config - ntfy topics are secrets
+mudi-tools.conf
+*.seen
+netlog.txt
