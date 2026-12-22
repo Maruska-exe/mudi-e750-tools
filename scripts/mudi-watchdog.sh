@@ -5,12 +5,18 @@
 # /root/netlog.txt. After 2 failures in a row (~4 min) it restarts the modem
 # with AT+CFUN=1,1 (at most once per 10 min) and sends an ntfy notification
 # as soon as the internet is back. Run every 2 minutes from cron.
+# Does nothing during the first 5 minutes after boot.
 . /usr/lib/mudi-lib.sh
 
 LOG=/root/netlog.txt
 CNT=/tmp/mudi_net_fails
 LAST=/tmp/mudi_net_lastfix
 PEND=/tmp/mudi_net_pending
+
+# The first 5 minutes after boot the modem is still connecting: a failed ping
+# then is not an outage (it would count in "outages today" and could even
+# restart the modem in the middle of its own start-up).
+[ "$(cut -d. -f1 /proc/uptime)" -ge 300 ] || exit 0
 
 for h in 1.1.1.1 9.9.9.9; do
   if ping -I "$WWAN_DEV" -c 2 -W 3 -q $h >/dev/null 2>&1; then
