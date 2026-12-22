@@ -100,17 +100,20 @@ info_short() {
     "$I_B" "$I_CH" "$I_T" "${C_BAND:-?}" "${C_RSRP:-?}" "$IN" "$I_UP"
 }
 
-# cell -> G_LAT G_LON G_RNG from the offline database (mudi-celldb.sh);
-# prefers the row with the same TAC, falls back to the CID alone
+# cell -> G_LAT G_LON G_RNG from the offline database (mudi-celldb.sh).
+# 1. the same cell (same TAC preferred), 2. another sector of the same site:
+#    CID = eNB * 256 + sector, and all sectors of an eNB share the mast (G_SIB=1)
 locate() {
-  G_LAT=; G_LON=; G_RNG=; G_ADDR=
+  G_LAT=; G_LON=; G_RNG=; G_ADDR=; G_SIB=
   [ -s "$CELL_DB" ] || return 1
-  _l=$(awk -F, -v c="$1" -v a="$2" \
-    '$2 == c { if ($1 == a) { y = $0; exit } if (x == "") x = $0 }
-     END { print (y != "" ? y : x) }' "$CELL_DB")
+  _l=$(awk -F, -v c="$1" -v a="$2" -v e="$(($1 / 256))" \
+    '$2 == c { if ($1 == a) { y = $0; exit } if (x == "") x = $0; next }
+     s == "" && int($2 / 256) == e { s = $0 }
+     END { if (y != "") print "C," y; else if (x != "") print "C," x; else if (s != "") print "S," s }' "$CELL_DB")
   [ -n "$_l" ] || return 1
   _o=$IFS; IFS=,; set -- $_l; IFS=$_o
-  G_LAT=$3; G_LON=$4; G_RNG=$5
+  [ "$1" = S ] && G_SIB=1
+  G_LAT=$4; G_LON=$5; G_RNG=$6
   # optional reverse geocoding: Nominatim sees only these coordinates
   [ -n "$GEOCODE_URL" ] || return 0
   _j=$(curl -sf -m 15 -A "mudi-e750-tools (github.com/Maruska-exe/mudi-e750-tools)" \
@@ -134,6 +137,7 @@ where_full() {
   _cid=$((0x$C_CID)); _tac=$((0x$C_TAC))
   if [ -n "$G_LAT" ]; then
     echo "📍 $(L Approx. Priblizne): ${G_ADDR:-$G_LAT, $G_LON} (±${G_RNG:-?} m)"
+    [ -n "$G_SIB" ] && echo "   ($(L "from another sector of the same mast" "podle jineho sektoru stejneho stozaru"))"
     echo "🗺️ $(maplink)"
   elif [ -s "$CELL_DB" ]; then
     echo "📍 $(L "This cell is not in the database" "Tahle bunka neni v databazi")"
@@ -151,10 +155,12 @@ where_short() {
   fi
   _cid=$((0x$C_CID))
   if [ -n "$G_LAT" ]; then
-    printf 'Mudi: %s %s (+-%sm) %s' "$(L approx. cca)" "${G_ADDR:-$G_LAT,$G_LON}" "${G_RNG:-?}" "$(maplink)" | ascii
+    printf 'Mudi: %s %s (+-%sm%s) %s' "$(L approx. cca)" "${G_ADDR:-$G_LAT,$G_LON}" "${G_RNG:-?}" \
+      "${G_SIB:+, $(L "same mast" "stejny stozar")}" "$(maplink)" | ascii
     return
   fi
-  printf 'Mudi cell %s-%s TAC %s CID %s eNB %s/%s B%s RSRP %s' "$C_MCC" "$C_MNC" \
+  _nd=; [ -s "$CELL_DB" ] && _nd=": $(L "cell not in DB" "bunka neni v DB") |"
+  printf 'Mudi%s cell %s-%s TAC %s CID %s eNB %s/%s B%s RSRP %s' "$_nd" "$C_MCC" "$C_MNC" \
     "$((0x$C_TAC))" "$_cid" "$((_cid / 256))" "$((_cid % 256))" "$C_BAND" "$C_RSRP"
 }
 
