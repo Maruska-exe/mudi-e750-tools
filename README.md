@@ -12,7 +12,10 @@ Everything runs on the stock GL.iNet firmware: plain BusyBox `sh`, cron and
 > EM060K modem, Czech carrier O2. Other versions may need small changes. Use at
 > your own risk.
 
-🇨🇿 [Česky níže](#česky)
+<p align="center"><img src="docs/info-notification.png" width="560" alt="info notification with [Power off] and [Info] buttons"><br>
+<sub>Reply to the <code>info</code> command (Czech messages, <code>MSG_LANG=cs</code>)</sub></p>
+
+🇨🇿 [Česky níže – včetně návodu krok za krokem](#česky)
 
 ## Features
 
@@ -24,26 +27,52 @@ Everything runs on the stock GL.iNet firmware: plain BusyBox `sh`, cron and
 | `mudi-temp.sh` | every 2 min | Hot: warning at 45 °C, urgent at 51 °C. Cold: warning at 3 °C, urgent at 0 °C (extra loud if it is charging in frost). Hysteresis, no spam |
 | `mudi-cmd.sh` | every minute | Remote commands from anywhere (works behind CGNAT): status report, serving cell, modem restart, power-off, factory reset. Via a private ntfy topic, optionally also by **SMS with a password** - works even when mobile data is down |
 | `mudi-sms2ntfy.sh` | every minute | Forwards every SMS (incl. diacritics / UCS2) to ntfy, then marks it read so the envelope icon disappears |
-| `mudi-ntfy2sms.sh` | every minute | **Opt-in.** Send an SMS from the router's SIM by posting `NUMBER TEXT` to a private ntfy topic (UTF-8/diacritics, daily limit, optional whitelist, stale commands ignored) |
+| `mudi-ntfy2sms.sh` | every minute | **Opt-in.** Send an SMS from the router's SIM by posting `NUMBER TEXT` to a private ntfy topic. You get the real result: sent ✅ or failed ❌ with the reason (UTF-8/diacritics, daily limit that survives a reboot, optional whitelist, stale commands ignored) |
+| `mudi-celldb.sh` | by hand, once | **Opt-in.** Downloads an offline database of your operator's cells, so `where` can show an approximate address |
 | `mudi-display.sh` | every minute | Battery %, temperature and charge cycles on the OLED (last screen, short-press the button) |
 
 ## Install
 
-You need shell access to the router: SSH, or a web terminal
-(GL admin panel → Applications → Plug-ins → `luci-app-ttyd`, then LuCI →
-Services → Terminal).
+Quick version for people who already have a shell on the router:
 
 ```sh
-cd /tmp
-curl -L https://github.com/Maruska-exe/mudi-e750-tools/archive/refs/heads/main.tar.gz | tar -xzf -
-cd mudi-e750-tools-main
-sh install.sh
+cd /tmp && rm -rf mudi-e750-tools-main
+curl -fsSL https://github.com/Maruska-exe/mudi-e750-tools/archive/refs/heads/main.tar.gz | gzip -dc | tar -xf -
+sh mudi-e750-tools-main/install.sh
 ```
 
 The installer generates **random, secret ntfy topic names** for you and prints
 them at the end. Install the **ntfy** app on your phone and subscribe (+) to
 the printed `NTFY_TOPIC` (notifications) and `NTFY_CMD_TOPIC` (commands).
 That's it - no file editing needed.
+
+### Step by step (first time, no Linux knowledge needed)
+
+1. **Get a terminal on the router.** In the GL admin panel (usually
+   `http://192.168.8.1`) go to *Applications → Plug-ins*, search for
+   `luci-app-ttyd` and install it. Then open LuCI (*System → Advanced
+   Settings*) and go to *Services → Terminal*. Log in as `root` with your
+   admin password. Tip: in the Terminal *Config* tab enable *Check origin* and
+   set *Max clients* to 1.
+2. **Install the ntfy app** on your phone (Google Play, F-Droid or App Store).
+   Nothing to set up yet.
+3. **Paste the three install lines** from the box above into the terminal and
+   press Enter. Wait for `Done.`
+4. **Subscribe to your topics.** The installer printed two names like
+   `mudi-3f9a…` and `mudi-cmd-81c2…`. In the ntfy app tap **+**, type the first
+   name, keep the default server `ntfy.sh`, subscribe. Do the same with the
+   second one. Treat both names like passwords.
+5. **Try it.** Open the command topic in the ntfy app, type `info` into the
+   message box at the bottom and send it. Within a minute a status report like
+   the one in the picture arrives in the first topic. Tap **[Info]** under it to
+   refresh.
+6. **Optional extras** – each is described below: Czech messages and
+   commands, commands by SMS, sending SMS from the router, the address for
+   `where`, remote wipe.
+7. **Later:** to update, paste the same three lines again (your settings are
+   kept). To remove everything: `sh /tmp/mudi-e750-tools-main/uninstall.sh`
+   after downloading, or delete single features in LuCI → System → Scheduled
+   Tasks.
 
 **Upgrading** from an older version: run the same commands again. Your config
 is kept, new settings are appended with their defaults, the old
@@ -159,7 +188,9 @@ Then text the router's SIM `SomeSecretWord info` (or `where`, `fix`,
 `poweroff`, `wipe CODE`). The command must come from an allowed number **and**
 start with the password (case-sensitive; the command word isn't). The answer
 comes back as a short SMS (at most `SMS_CMD_MAX` per day, default 10) and in
-full to `NTFY_TOPIC`. Command SMS are not forwarded, so the password never
+full to `NTFY_TOPIC`. If a reply SMS cannot be sent (no credit, no network),
+you get a notification with the reason. The daily counter is stored on flash,
+so it survives a reboot. Command SMS are not forwarded, so the password never
 lands on ntfy. Anything else is forwarded as a normal SMS - including
 attempts from other numbers. SMS sender numbers can be spoofed; the password
 is the real protection, and it travels in plain text through the carrier.
@@ -186,11 +217,16 @@ backup (LuCI → System → Backup) somewhere safe. It is never offered as a but
 
 Set `NTFY_SMS_TOPIC` (a third random name – see the `sed` example above, it
 generates one for you), subscribe to it in the ntfy app and post a message like `420777123456 Hello from the road`.
-Within a minute the router sends it and reports the result to `NTFY_TOPIC`.
+Within a minute the router hands it to smstools and then reports the **real
+result** to `NTFY_TOPIC`: `sent (3/20 today)`, `FAILED: <reason>` (e.g. no
+credit), or `still queued after 3 min`. The `info` report shows today's
+counts (`SMS today: 3/20 sent, 1/10 replies`).
 
 Safeguards: full international numbers only (premium short codes can't pass),
-at most `SMS_MAX` per day (default 20), commands older than 10 minutes are
-dropped, each command is processed once. For extra safety create
+at most `SMS_MAX` per day (default 20, counted on flash so a reboot doesn't
+reset it; a damaged counter blocks sending until midnight), commands older than
+10 minutes are dropped, each command is processed once, nothing is sent in
+the first 2 minutes after boot (the clock may still be wrong). For extra safety create
 `/etc/mudi-ntfy2sms.allow` with one allowed number per line.
 ⚠️ Anyone who knows `NTFY_SMS_TOPIC` can send SMS from your SIM.
 
@@ -252,24 +288,44 @@ s automatickým restartem modemu, hlídání baterie (20/15/11/10 %) a teploty
 smazání) přes ntfy **i přes SMS s heslem**, přeposílání SMS (i s diakritikou), odesílání SMS přes ntfy (volitelné) a živá
 data na displeji.
 
-**Instalace:** potřebuješ přístup do příkazové řádky routeru (SSH, nebo webový
-terminál: GL panel → Applications → Plug-ins → `luci-app-ttyd`, pak LuCI →
-Services → Terminal). Pak stačí příkazy ze sekce *Install* výše. Instalátor
-sám vygeneruje tajné náhodné názvy ntfy kanálů a na konci je vypíše, takže je
-jen přidáš do aplikace ntfy. Nic se nemusí editovat. Kdo chce něco změnit
-(třeba vypínací slovo na `vypni`), najde hotové příkazy v sekci *Changing
-settings without an editor*.
+### Návod krok za krokem (i bez znalosti Linuxu)
 
-**Pozor:** názvy ntfy kanálů fungují jako hesla. Kdo zná `NTFY_TOPIC`, čte
-tvoje notifikace včetně textu SMS. Kdo zná `NTFY_CMD_TOPIC`, může ti vypnout
-router. Zprávy na ntfy.sh nejsou šifrované end-to-end.
+1. **Terminál v routeru.** V administraci GL (obvykle `http://192.168.8.1`)
+   otevři *Applications → Plug-ins*, vyhledej `luci-app-ttyd` a nainstaluj ho.
+   Pak otevři LuCI (*System → Advanced Settings*) a jdi do *Services →
+   Terminal*. Přihlas se jako `root` heslem do administrace. Tip: v záložce
+   *Config* zapni *Check origin* a *Max clients* nastav na 1.
+2. **Aplikace ntfy** do mobilu (Google Play, F-Droid nebo App Store). Zatím
+   nic nenastavuj.
+3. **Vlož do terminálu tyhle tři řádky** a zmáčkni Enter. Počkej na `Done.`
 
-Česky přepneš notifikace i příkazy takto:
+   ```sh
+   cd /tmp && rm -rf mudi-e750-tools-main
+   curl -fsSL https://github.com/Maruska-exe/mudi-e750-tools/archive/refs/heads/main.tar.gz | gzip -dc | tar -xf -
+   sh mudi-e750-tools-main/install.sh
+   ```
 
-```sh
-sed -i 's|^MSG_LANG=.*|MSG_LANG=cs|' /etc/mudi-tools.conf
-sed -i 's|^CMD_OFF=.*|CMD_OFF=vypni|; s|^CMD_WHERE=.*|CMD_WHERE=kde|; s|^CMD_FIX=.*|CMD_FIX=oprav|' /etc/mudi-tools.conf
-```
+4. **Přihlas se k odběru kanálů.** Instalátor na konci vypsal dva názvy, třeba
+   `mudi-3f9a…` a `mudi-cmd-81c2…`. V aplikaci ntfy ťukni na **+**, napiš první
+   název, server nech `ntfy.sh` a potvrď. Totéž udělej s druhým. Oba názvy ber
+   jako hesla – nikomu je neukazuj.
+5. **Vyzkoušej to.** Otevři v ntfy příkazový kanál (`mudi-cmd-…`), dole do
+   pole napiš `info` a odešli. Do minuty ti do prvního kanálu přijde přehled
+   jako na obrázku nahoře. Tlačítkem **[Info]** pod ním si ho obnovíš.
+6. **Čeština:**
+
+   ```sh
+   sed -i 's|^MSG_LANG=.*|MSG_LANG=cs|' /etc/mudi-tools.conf
+   sed -i 's|^CMD_OFF=.*|CMD_OFF=vypni|; s|^CMD_WHERE=.*|CMD_WHERE=kde|; s|^CMD_FIX=.*|CMD_FIX=oprav|' /etc/mudi-tools.conf
+   ```
+
+7. **Volitelné doplňky** (podrobně v anglických sekcích výše): příkazy přes
+   SMS, odesílání SMS z routeru, adresa pro `kde`, smazání na dálku.
+8. **Aktualizace:** znovu vlož ty tři řádky z bodu 3, nastavení zůstanou.
+   **Odinstalace:** `sh /tmp/mudi-e750-tools-main/uninstall.sh` (po stažení),
+   nebo smaž jednotlivé funkce v LuCI → System → Scheduled Tasks.
+
+### Co to umí
 
 **Příkazy** (do kanálu `NTFY_CMD_TOPIC`, nebo tlačítkem pod notifikací):
 `info` (kompletní stav), `kde` (přibližná poloha podle buňky – adresa
@@ -278,9 +334,14 @@ a odkaz na mapu, když si jednou stáhneš offline databázi buněk příkazem
 modemu), `vypni`, `wipe KÓD` (tovární reset, jen když nastavíš `WIPE_CODE`).
 **Přes SMS** to funguje i bez dat: nastav `SMS_CMD_PASS` a `SMS_CMD_ALLOW`
 a pošli na SIM routeru třeba `TvojeHeslo info`. Odpověď přijde SMSkou i do
-ntfy, heslo se do ntfy nikdy nepřepošle.
+ntfy, heslo se do ntfy nikdy nepřepošle. Když odpověď neodejde (třeba došel
+kredit), dozvíš se to v ntfy.
 
-**Aktualizace** ze starší verze: spusť instalaci znovu, nastavení zůstanou.
+**Odesílání SMS přes ntfy** (`číslo text` do třetího kanálu): router ti
+nahlásí skutečný výsledek – *odeslána (3/20 dnes)*, *nepodařilo se: důvod*,
+nebo *i po 3 min ve frontě*. Denní limity (20 odeslaných, 10 odpovědí) se
+počítají na flash, takže je restart nevynuluje.
 
-Nechceš některou funkci? Smaž její řádek v LuCI → System → Scheduled Tasks.
-Odinstalace: `sh uninstall.sh`.
+**Pozor:** názvy ntfy kanálů fungují jako hesla. Kdo zná `NTFY_TOPIC`, čte
+tvoje notifikace včetně textu SMS. Kdo zná `NTFY_CMD_TOPIC`, může ti router
+vypnout nebo restartovat modem. Zprávy na ntfy.sh nejsou šifrované end-to-end.
