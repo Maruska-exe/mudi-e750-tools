@@ -55,5 +55,12 @@ sms_send() {
   while [ -e "$SMS_OUT/$_f" ] && [ $_i -lt 60 ]; do sleep 2; _i=$((_i + 2)); done
 }
 
+# integer?
+int() { case $1 in ''|-|*[!0-9-]*) return 1 ;; esac; }
+
+# put FILE VALUE - atomic write (temp + rename) flushed to flash, so a power
+# cut leaves either the old or the new value, never an empty file
+put() { printf '%s\n' "$2" > "$1.tmp" && mv "$1.tmp" "$1" && sync; }
+
 # lower-case, trimmed
 norm() { printf '%s' "$1" | tr 'A-Z' 'a-z' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }

@@ -16,10 +16,11 @@ J=/tmp/mudi_ntfy2sms.json
 
 note() { notify "$1"; }
 
-# first run: only remember "now", never replay old commands
-if [ ! -f $SINCE ]; then date +%s > $SINCE; exit 0; fi
+# first run or damaged file: only remember "now", never replay old commands
+S=$(cat $SINCE 2>/dev/null)
+if ! int "$S" || [ "$S" -lt 1000000000 ]; then put $SINCE "$(date +%s)"; exit 0; fi
 
-curl -sf "$NTFY_SERVER/$NTFY_SMS_TOPIC/json?poll=1&since=$(cat $SINCE)" > $J || exit 0
+curl -sf "$NTFY_SERVER/$NTFY_SMS_TOPIC/json?poll=1&since=$S" > $J || exit 0
 NOW=$(date +%s)
 
 while read -r line; do
@@ -27,7 +28,9 @@ while read -r line; do
   T=$(jsonfilter -s "$line" -e '@.time')
   ID=$(jsonfilter -s "$line" -e '@.id')
   MSG=$(jsonfilter -s "$line" -e '@.message')
-  echo $((T + 1)) > $SINCE           # each command is processed at most once
+  int "$T" || continue
+  # each command is processed at most once
+  if [ $((T + 1)) -gt "$S" ]; then S=$((T + 1)); put $SINCE $S; fi
 
   # don't fire a queue of stale SMS after the router was offline for a while
   if [ $((NOW - T)) -gt 600 ]; then note "$(L "SMS NOT SENT: command older than 10 min" "SMS NEODESLANA: prikaz starsi nez 10 min")"; continue; fi

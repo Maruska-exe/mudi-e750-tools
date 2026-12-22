@@ -26,7 +26,6 @@ CMD_FIX=$(norm "$CMD_FIX");   CMD_OFF=$(norm "$CMD_OFF")
 WIPE=$(norm "$WIPE_CODE")
 
 hex() { case $1 in ''|*[!0-9A-Fa-f]*) return 1 ;; esac; }
-int() { case $1 in ''|-|*[!0-9-]*) return 1 ;; esac; }
 
 # ---- data -------------------------------------------------------------------
 
@@ -211,22 +210,22 @@ poll() {
   [ "$UP" -ge 120 ] || exit 0
   SINCE=/etc/mudi-cmd.since
   J=/tmp/mudi_cmd.json
-  # first run: only remember "now", never replay old commands
-  if [ ! -f $SINCE ]; then date +%s > $SINCE; exit 0; fi
-  curl -sf "$NTFY_SERVER/$NTFY_CMD_TOPIC/json?poll=1&since=$(cat $SINCE)" > $J || exit 0
+  # First run, or the file is damaged (a power cut once left it empty and
+  # ntfy then returned ALL cached commands): start from "now", never replay.
+  S=$(cat $SINCE 2>/dev/null)
+  if ! int "$S" || [ "$S" -lt 1000000000 ]; then put $SINCE "$(date +%s)"; exit 0; fi
+  curl -sf "$NTFY_SERVER/$NTFY_CMD_TOPIC/json?poll=1&since=$S" > $J || exit 0
   NOW=$(date +%s)
   BOOT=$((NOW - UP))
+  OLD=0
   while read -r line; do
     [ "$(jsonfilter -s "$line" -e '@.event')" = "message" ] || continue
     T=$(jsonfilter -s "$line" -e '@.time')
     MSG=$(jsonfilter -s "$line" -e '@.message')
+    int "$T" || continue
     # saved BEFORE running: a poweroff must never repeat after the next boot
-    [ $((T + 1)) -gt "$(cat $SINCE)" ] && echo $((T + 1)) > $SINCE
-    sync                          # flash: a power cut must not lose it
-    if [ $((NOW - T)) -gt 600 ]; then
-      notify "$(L "Ignored a command older than 10 min" "Ignoruji prikaz starsi nez 10 min")"
-      continue
-    fi
+    if [ $((T + 1)) -gt "$S" ]; then S=$((T + 1)); put $SINCE $S; fi
+    if [ $((NOW - T)) -gt 600 ]; then OLD=$((OLD + 1)); continue; fi
     # a power-off sent before this boot was meant for the previous run
     _w=$(norm "$MSG")
     if [ "${_w%% *}" = "$CMD_OFF" ] && [ "$T" -lt "$BOOT" ]; then
@@ -236,6 +235,9 @@ poll() {
     dispatch "$MSG" </dev/null
   done < $J
   rm -f $J
+  [ $OLD -gt 0 ] && notify "$(L "Ignored $OLD command(s) older than 10 min" \
+                                 "Ignoruji prikazy starsi nez 10 min: $OLD")"
+  return 0
 }
 
 case $1 in
