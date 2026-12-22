@@ -179,7 +179,12 @@ sms_reply() {
     return 0
   fi
   put $SMSCNT "$_d $((_n + 1))"
-  sms_send "$NUM" "$1"
+  _r=$(sms_send "$NUM" "$1")
+  case $_r in
+    failed:*) notify "$(L "SMS reply could not be sent" "SMS odpoved se nepodarilo odeslat"): ${_r#failed:}" ;;
+    pending)  notify "$(L "SMS reply still not sent after 90 s" "SMS odpoved neodesla ani po 90 s")" ;;
+  esac
+  return 0
 }
 
 help_text() {

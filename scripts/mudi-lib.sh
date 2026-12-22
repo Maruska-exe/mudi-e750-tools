@@ -14,7 +14,10 @@
 : "${TEMP_COLD:=3}" "${TEMP_FREEZE:=0}" "${TEMP_COLD_RESET:=8}"
 : "${CELL_DB:=/etc/mudi-cells.csv}"
 
+# smstools: outgoing -> checked -> sent or failed (file name is kept)
 SMS_OUT=/etc/spool/sms/outgoing/$MODEM_BUS
+SMS_SENT=/etc/spool/sms/sent/$MODEM_BUS
+SMS_FAILED=/etc/spool/sms/failed/$MODEM_BUS
 # daily SMS counters live on flash, so a reboot doesn't reset the limits
 CNT_NTFY2SMS=/etc/mudi-ntfy2sms.count
 CNT_SMSCMD=/etc/mudi-smscmd.count
@@ -49,14 +52,26 @@ notify() {
   printf '%s' "$_m" | curl "$@" --data-binary @- "$NTFY_SERVER/$NTFY_TOPIC"
 }
 
+# sms_result FILE SECONDS -> "sent", "failed:<reason>" or "pending"
+sms_result() {
+  _i=0
+  while [ $_i -lt "$2" ]; do
+    [ -f "$SMS_SENT/$1" ] && { echo sent; return; }
+    if [ -f "$SMS_FAILED/$1" ]; then
+      echo "failed:$(sed -n 's/^Fail_reason: //p' "$SMS_FAILED/$1" | head -n 1)"; return
+    fi
+    sleep 3; _i=$((_i + 3))
+  done
+  echo pending
+}
+
 # sms_send NUMBER TEXT  - plain ASCII reply (GSM 7-bit, 160 chars per part).
-# Waits up to 60 s until smstools has taken the file (= sent or failed).
+# Waits up to 90 s for the result; prints it (see sms_result).
 sms_send() {
   _f=mudi_reply_$$_$(date +%s)
   printf 'To: %s\n\n%s\n' "$1" "$2" > "/etc/spool/sms/$_f.tmp" \
-    && mv "/etc/spool/sms/$_f.tmp" "$SMS_OUT/$_f" || return 1
-  _i=0
-  while [ -e "$SMS_OUT/$_f" ] && [ $_i -lt 60 ]; do sleep 2; _i=$((_i + 2)); done
+    && mv "/etc/spool/sms/$_f.tmp" "$SMS_OUT/$_f" || { echo "failed:spool"; return; }
+  sms_result "$_f" 90
 }
 
 # integer?

@@ -55,7 +55,17 @@ while read -r line; do
   put $CNT "$D $((N + 1))"
 
   # smstools3 converts UTF-8 to UCS2 by itself when told so in the header
-  printf 'To: %s\nAlphabet: UTF-8\n\n%s\n' "$NUM" "$TXT" > $TMP && mv $TMP "$OUT/ntfy2sms_$ID"
-  note "$(L "SMS to +$NUM queued ($((N + 1))/$MAX today)" "SMS na +$NUM ve fronte ($((N + 1))/$MAX dnes)")"
+  F=ntfy2sms_$ID
+  printf 'To: %s\nAlphabet: UTF-8\n\n%s\n' "$NUM" "$TXT" > $TMP && mv $TMP "$OUT/$F" \
+    || { note "$(L "SMS NOT SENT: spool error" "SMS NEODESLANA: chyba fronty")"; continue; }
+  # report the real result in the background (smstools: sent/ or failed/)
+  (
+    R=$(sms_result "$F" 180)
+    case $R in
+      sent)     note "$(L "SMS to +$NUM sent ($((N + 1))/$MAX today)" "SMS na +$NUM odeslana ($((N + 1))/$MAX dnes)")" ;;
+      failed:*) note "$(L "SMS to +$NUM FAILED" "SMS na +$NUM se NEPODARILO odeslat"): ${R#failed:}" ;;
+      *)        note "$(L "SMS to +$NUM still queued after 3 min" "SMS na +$NUM je i po 3 min ve fronte")" ;;
+    esac
+  ) </dev/null >/dev/null 2>&1 &
 done < $J
 rm -f $J
