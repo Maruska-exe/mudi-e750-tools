@@ -1,0 +1,59 @@
+# mudi-e750-tools shared functions -> /usr/lib/mudi-lib.sh
+# Sourced by every mudi-*.sh script. Loads /etc/mudi-tools.conf and fills in
+# defaults for settings that an older config file may not have yet.
+
+. /etc/mudi-tools.conf
+
+: "${NTFY_SERVER:=https://ntfy.sh}"
+: "${MSG_LANG:=en}"
+: "${MODEM_BUS:=1-1.2}" "${MODEM_IFACE:=modem_1_1_2}" "${WWAN_DEV:=wwan0}"
+: "${CMD_OFF:=${OFF_WORD:-poweroff}}" "${CMD_INFO:=info}" "${CMD_WHERE:=where}" "${CMD_FIX:=fix}"
+: "${BUTTONS:=1}" "${SMS_CMD_MAX:=10}" "${SMS_MAX:=20}"
+: "${BAT_WARN:=20}" "${BAT_URGENT:=15}" "${BAT_LAST:=11}" "${BAT_OFF:=10}"
+: "${TEMP_WARN:=45}" "${TEMP_CRIT:=51}" "${TEMP_RESET:=40}"
+: "${TEMP_COLD:=3}" "${TEMP_FREEZE:=0}" "${TEMP_COLD_RESET:=8}"
+
+SMS_OUT=/etc/spool/sms/outgoing/$MODEM_BUS
+
+# L "english text" "czech text" -> prints the one for MSG_LANG
+L() { if [ "$MSG_LANG" = cs ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
+
+# AT command to the modem, output without CR
+at() { gl_modem -B "$MODEM_BUS" AT "$1" 2>/dev/null | tr -d '\r'; }
+
+# ntfy "Actions" header value: [Power off] [Info] buttons that post the
+# command words to the command topic (tap -> router gets the command)
+buttons() {
+  C="$NTFY_SERVER/$NTFY_CMD_TOPIC"
+  printf 'http, %s, %s, body=%s, clear=true; http, Info, %s, body=%s, clear=true' \
+    "$(L 'Power off' 'Vypnout')" "$C" "$CMD_OFF" "$C" "$CMD_INFO"
+}
+
+# notify [-u] [-b] [-t TITLE] MESSAGE   (-u urgent, -b add command buttons)
+# Returns non-zero if the message could not be delivered.
+notify() {
+  _u=; _b=; _t=
+  while [ $# -gt 1 ]; do
+    case $1 in -u) _u=1 ;; -b) _b=1 ;; -t) _t=$2; shift ;; *) break ;; esac
+    shift
+  done
+  _m=$1
+  set -- -sf -o /dev/null
+  [ -n "$_u" ] && set -- "$@" -H "Priority: urgent"
+  [ -n "$_t" ] && set -- "$@" -H "Title: $_t"
+  [ -n "$_b" ] && [ "$BUTTONS" = 1 ] && [ -n "$NTFY_CMD_TOPIC" ] && set -- "$@" -H "Actions: $(buttons)"
+  printf '%s' "$_m" | curl "$@" --data-binary @- "$NTFY_SERVER/$NTFY_TOPIC"
+}
+
+# sms_send NUMBER TEXT  - plain ASCII reply (GSM 7-bit, 160 chars per part).
+# Waits up to 60 s until smstools has taken the file (= sent or failed).
+sms_send() {
+  _f=mudi_reply_$$_$(date +%s)
+  printf 'To: %s\n\n%s\n' "$1" "$2" > "/etc/spool/sms/$_f.tmp" \
+    && mv "/etc/spool/sms/$_f.tmp" "$SMS_OUT/$_f" || return 1
+  _i=0
+  while [ -e "$SMS_OUT/$_f" ] && [ $_i -lt 60 ]; do sleep 2; _i=$((_i + 2)); done
+}
+
+# lower-case, trimmed
+norm() { printf '%s' "$1" | tr 'A-Z' 'a-z' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }

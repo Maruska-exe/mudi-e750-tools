@@ -2,7 +2,9 @@
 # Forwards every incoming SMS to ntfy, then marks it as read in the GL UI
 # (GL "read" = file moved from incoming/ to storage/). Handles UCS2 messages
 # (diacritics) without iconv. Run every minute from cron.
-. /etc/mudi-tools.conf
+# SMS commands (SMS_CMD_PASS from a number in SMS_CMD_ALLOW) are not
+# forwarded - they are handed to mudi-cmd.sh instead.
+. /usr/lib/mudi-lib.sh
 
 DIR=/etc/spool/sms/incoming/$MODEM_BUS
 STORE=/etc/spool/sms/storage/$MODEM_BUS
@@ -36,14 +38,23 @@ for f in "$DIR"/*; do
   if grep -q '^Alphabet: UCS2' "$f"; then
     # UCS2 text contains NUL bytes, which shell variables silently drop.
     # The body is at the end of the file: take exactly 2*Length bytes.
-    L=$(grep -m1 '^Length: ' "$f" | cut -d' ' -f2)
-    tail -c $((L*2)) "$f" | ucs2 > $TMP
+    LEN=$(grep -m1 '^Length: ' "$f" | cut -d' ' -f2)
+    tail -c $((LEN*2)) "$f" | ucs2 > $TMP
   else
     sed '1,/^$/d' "$f" > $TMP
   fi
+  # SMS command: mark it done FIRST (a "poweroff" must never repeat after
+  # the next boot), then run it. The password is never forwarded to ntfy.
+  if [ -n "$SMS_CMD_PASS" ] && /usr/bin/mudi-cmd.sh issms "$FROM" $TMP; then
+    echo "$n" >> $SEEN
+    mv "$f" "$STORE/"
+    mv $TMP /tmp/mudi_smscmd.txt
+    /usr/bin/mudi-cmd.sh sms "$FROM" /tmp/mudi_smscmd.txt
+    continue
+  fi
   # Send first; only then remember it and mark it read. If sending fails
   # (no internet), the SMS stays unread and is retried next minute.
-  curl -s -H "Title: SMS from +$FROM" --data-binary @$TMP "$URL" >/dev/null \
+  curl -sf -o /dev/null -H "Title: $(L "SMS from" "SMS od") +$FROM" --data-binary @$TMP "$URL" \
     && echo "$n" >> $SEEN \
     && mv "$f" "$STORE/"
 done

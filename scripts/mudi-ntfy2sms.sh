@@ -3,18 +3,18 @@
 # from its SIM (UTF-8 / diacritics supported). Opt-in: does nothing while
 # NTFY_SMS_TOPIC is empty. Every result (sent / refused + reason) is reported
 # to NTFY_TOPIC. Run every minute from cron.
-. /etc/mudi-tools.conf
+. /usr/lib/mudi-lib.sh
 [ -n "$NTFY_SMS_TOPIC" ] || exit 0
 
 WL=/etc/mudi-ntfy2sms.allow          # optional whitelist, one number per line
 SINCE=/etc/mudi-ntfy2sms.since
 CNT=/tmp/mudi_ntfy2sms.count
-MAX=${SMS_MAX:-20}
+MAX=$SMS_MAX
 OUT=/etc/spool/sms/outgoing/$MODEM_BUS
 TMP=/etc/spool/sms/mudi_ntfy2sms.tmp  # same filesystem as OUT -> atomic mv
 J=/tmp/mudi_ntfy2sms.json
 
-note() { curl -s -d "$1" "$NTFY_SERVER/$NTFY_TOPIC" >/dev/null; }
+note() { notify "$1"; }
 
 # first run: only remember "now", never replay old commands
 if [ ! -f $SINCE ]; then date +%s > $SINCE; exit 0; fi
@@ -30,7 +30,7 @@ while read -r line; do
   echo $((T + 1)) > $SINCE           # each command is processed at most once
 
   # don't fire a queue of stale SMS after the router was offline for a while
-  if [ $((NOW - T)) -gt 600 ]; then note "SMS NOT SENT: command older than 10 min"; continue; fi
+  if [ $((NOW - T)) -gt 600 ]; then note "$(L "SMS NOT SENT: command older than 10 min" "SMS NEODESLANA: prikaz starsi nez 10 min")"; continue; fi
 
   NUM=$(echo "${MSG%% *}" | tr -d '+')
   TXT=${MSG#* }
@@ -38,19 +38,19 @@ while read -r line; do
 
   # full international numbers only (also blocks premium short codes)
   if ! echo "$NUM" | grep -qE '^[0-9]{11,15}$' || [ "$TXT" = "$MSG" ] || [ -z "$TXT" ]; then
-    note "SMS NOT SENT: format is NUMBER TEXT"; continue
+    note "$(L "SMS NOT SENT: format is NUMBER TEXT" "SMS NEODESLANA: format je CISLO TEXT")"; continue
   fi
   if [ -f $WL ] && ! grep -qx "$NUM" $WL; then
-    note "SMS NOT SENT: +$NUM is not whitelisted"; continue
+    note "$(L "SMS NOT SENT: +$NUM is not whitelisted" "SMS NEODESLANA: +$NUM neni na whitelistu")"; continue
   fi
 
   D=$(date +%Y%m%d); N=0
   [ "$(cut -d' ' -f1 $CNT 2>/dev/null)" = "$D" ] && N=$(cut -d' ' -f2 $CNT)
-  if [ "$N" -ge "$MAX" ]; then note "SMS NOT SENT: daily limit of $MAX reached"; continue; fi
+  if [ "$N" -ge "$MAX" ]; then note "$(L "SMS NOT SENT: daily limit of $MAX reached" "SMS NEODESLANA: denni limit $MAX vycerpan")"; continue; fi
   echo "$D $((N + 1))" > $CNT
 
   # smstools3 converts UTF-8 to UCS2 by itself when told so in the header
   printf 'To: %s\nAlphabet: UTF-8\n\n%s\n' "$NUM" "$TXT" > $TMP && mv $TMP "$OUT/ntfy2sms_$ID"
-  note "SMS to +$NUM queued ($((N + 1))/$MAX today)"
+  note "$(L "SMS to +$NUM queued ($((N + 1))/$MAX today)" "SMS na +$NUM ve fronte ($((N + 1))/$MAX dnes)")"
 done < $J
 rm -f $J

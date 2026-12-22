@@ -3,14 +3,34 @@
 # ntfy topic names work like passwords (anyone who knows them can read
 # your notifications, and the command topic can power off your router).
 
+# Language of notifications and of the OLED page: en or cs
+MSG_LANG=en
+
 # ---- ntfy -----------------------------------------------------------------
 NTFY_SERVER=https://ntfy.sh
 # Notifications (battery, temperature, outages, SMS). Use a long random name.
 NTFY_TOPIC=CHANGE-ME-random-notify-topic
-# Commands to the router (remote power-off). Use a DIFFERENT random name.
+# Commands to the router. Use a DIFFERENT random name.
 NTFY_CMD_TOPIC=CHANGE-ME-random-command-topic
-# Message that powers the router off when posted to NTFY_CMD_TOPIC
-OFF_WORD=poweroff
+
+# ---- commands (post the word to NTFY_CMD_TOPIC, or send it by SMS) --------
+CMD_INFO=info        # status report
+CMD_WHERE=where      # serving cell (rough location)
+CMD_FIX=fix          # restart the modem
+CMD_OFF=poweroff     # power off
+# Factory reset: post "wipe CODE" (or "wipe-CODE"). Empty = disabled.
+# At least 6 characters, random, never reuse it anywhere else.
+WIPE_CODE=
+# Add [Power off] [Info] buttons to battery / temperature / info notifications
+BUTTONS=1
+
+# ---- commands by SMS (opt-in) ------------------------------------------------
+# An SMS "PASSWORD command" from an allowed number runs the command, even when
+# mobile data is down. Replies come by SMS and to NTFY_TOPIC. Empty = disabled.
+# Note: SMS sender numbers can be spoofed - the password is what protects you.
+SMS_CMD_PASS=
+SMS_CMD_ALLOW=       # allowed numbers with country code, space separated
+SMS_CMD_MAX=10       # max reply SMS per day
 
 # ---- send SMS via ntfy (opt-in) ----------------------------------------------
 # Post "NUMBER TEXT" here and the router sends the SMS. Leave EMPTY to disable.
@@ -27,9 +47,16 @@ MODEM_BUS=1-1.2
 MODEM_IFACE=modem_1_1_2
 WWAN_DEV=wwan0
 
-# ---- thresholds -------------------------------------------------------------
-BAT_WARN=20      # % - warn once when discharging
+# ---- battery (only while discharging) ----------------------------------------
+BAT_WARN=20      # % - warning
+BAT_URGENT=15    # % - urgent warning
+BAT_LAST=11      # % - urgent "plug me in now"
 BAT_OFF=10       # % - notify and power off
-TEMP_WARN=45     # C - warn once
-TEMP_CRIT=51     # C - urgent warning
-TEMP_RESET=40    # C - re-arm both warnings below this
+
+# ---- temperature (C, sensor inside the case) ------------------------------------
+TEMP_WARN=45     # hot warning
+TEMP_CRIT=51     # urgent: unplug the charger
+TEMP_RESET=40    # re-arm the hot warnings below this
+TEMP_COLD=3      # cold warning
+TEMP_FREEZE=0    # urgent: frost - charging now damages the battery
+TEMP_COLD_RESET=8  # re-arm the cold warnings above this
