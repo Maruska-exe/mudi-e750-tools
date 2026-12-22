@@ -21,6 +21,14 @@ CMD_OFF=poweroff     # power off
 # Factory reset: post "wipe CODE" (or "wipe-CODE"). Empty = disabled.
 # At least 6 characters, random, never reuse it anywhere else.
 WIPE_CODE=
+# "where": cell -> approximate address. CELL_DB is an OFFLINE copy of the
+# cell towers of your operator, built once with: mudi-celldb.sh  (needs a free
+# OpenCelliD token). Without it you only get the raw cell numbers.
+CELL_DB=/etc/mudi-cells.csv
+# Reverse geocoding (coordinates -> street, city) via OpenStreetMap Nominatim,
+# e.g. https://nominatim.openstreetmap.org - it sees only the approximate
+# coordinates. Empty = off: you get coordinates + a map link instead.
+GEOCODE_URL=
 # Add [Power off] [Info] buttons to battery / temperature / info notifications
 BUTTONS=1
 

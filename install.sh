@@ -20,6 +20,9 @@ for s in $SCRIPTS; do
   chmod +x "/usr/bin/$s.sh"
   keep "/usr/bin/$s.sh"
 done
+cp scripts/mudi-celldb.sh /usr/bin/mudi-celldb.sh   # run by hand, no cron
+chmod +x /usr/bin/mudi-celldb.sh
+keep /usr/bin/mudi-celldb.sh
 # replaced by mudi-cmd.sh
 if [ -f /usr/bin/mudi-remote-off.sh ]; then
   rm -f /usr/bin/mudi-remote-off.sh
@@ -48,7 +51,7 @@ else
   done
 fi
 chmod 600 $CONF
-for f in $CONF /etc/mudi-sms2ntfy.seen /etc/mudi-ntfy2sms.allow /etc/mudi-ntfy2sms.since /etc/mudi-cmd.since; do
+for f in $CONF /etc/mudi-cells.csv /etc/mudi-sms2ntfy.seen /etc/mudi-ntfy2sms.allow /etc/mudi-ntfy2sms.since /etc/mudi-cmd.since; do
   keep $f
 done
 

@@ -100,15 +100,49 @@ info_short() {
     "$I_B" "$I_CH" "$I_T" "${C_BAND:-?}" "${C_RSRP:-?}" "$IN" "$I_UP"
 }
 
+# cell -> G_LAT G_LON G_RNG from the offline database (mudi-celldb.sh);
+# prefers the row with the same TAC, falls back to the CID alone
+locate() {
+  G_LAT=; G_LON=; G_RNG=; G_ADDR=
+  [ -s "$CELL_DB" ] || return 1
+  _l=$(awk -F, -v c="$1" -v a="$2" \
+    '$2 == c { if ($1 == a) { y = $0; exit } if (x == "") x = $0 }
+     END { print (y != "" ? y : x) }' "$CELL_DB")
+  [ -n "$_l" ] || return 1
+  _o=$IFS; IFS=,; set -- $_l; IFS=$_o
+  G_LAT=$3; G_LON=$4; G_RNG=$5
+  # optional reverse geocoding: Nominatim sees only these coordinates
+  [ -n "$GEOCODE_URL" ] || return 0
+  _j=$(curl -sf -m 15 -A "mudi-e750-tools (github.com/Maruska-exe/mudi-e750-tools)" \
+    "$GEOCODE_URL/reverse?format=jsonv2&lat=$G_LAT&lon=$G_LON&zoom=17&accept-language=$MSG_LANG") || return 0
+  _r=$(jsonfilter -s "$_j" -e '@.address.road' 2>/dev/null)
+  _s=$(jsonfilter -s "$_j" -e '@.address.suburb' 2>/dev/null)
+  for k in city town village municipality; do
+    _c=$(jsonfilter -s "$_j" -e "@.address.$k" 2>/dev/null); [ -n "$_c" ] && break
+  done
+  [ "$_s" = "$_c" ] && _s=
+  for p in "$_r" "$_s" "$_c"; do [ -n "$p" ] && G_ADDR="${G_ADDR:+$G_ADDR, }$p"; done
+  return 0
+}
+
+maplink() { printf 'https://osm.org/?mlat=%s&mlon=%s#map=16/%s/%s' "$G_LAT" "$G_LON" "$G_LAT" "$G_LON"; }
+
 where_full() {
   if [ "$C_TECH" != LTE ] || ! hex "$C_CID" || ! hex "$C_TAC"; then
     L "No LTE cell right now (${C_STATE:-?})" "Ted neni LTE bunka (${C_STATE:-?})"; return
   fi
   _cid=$((0x$C_CID)); _tac=$((0x$C_TAC))
+  if [ -n "$G_LAT" ]; then
+    echo "📍 $(L Approx. Priblizne): ${G_ADDR:-$G_LAT, $G_LON} (±${G_RNG:-?} m)"
+    echo "🗺️ $(maplink)"
+  elif [ -s "$CELL_DB" ]; then
+    echo "📍 $(L "This cell is not in the database" "Tahle bunka neni v databazi")"
+  fi
   echo "📡 $(L Cell Bunka): $C_MCC-$C_MNC, TAC $_tac, CID $_cid"
   echo "eNB $((_cid / 256)), $(L sector sektor) $((_cid % 256)), PCI $C_PCI, LTE B$C_BAND, RSRP $C_RSRP"
-  echo "$(L "Look up: opencellid.org (MCC/MNC/TAC/CID) or cellmapper.net (eNB)" \
-             "Dohledani: opencellid.org (MCC/MNC/TAC/CID) nebo cellmapper.net (eNB)")"
+  [ -n "$G_LAT" ] || echo "$(L "Look up: opencellid.org (MCC/MNC/TAC/CID) or cellmapper.net (eNB)" \
+                              "Dohledani: opencellid.org (MCC/MNC/TAC/CID) nebo cellmapper.net (eNB)")"
+  return 0
 }
 
 where_short() {
@@ -116,6 +150,10 @@ where_short() {
     printf 'Mudi: %s (%s)' "$(L "no LTE cell" "neni LTE bunka")" "${C_STATE:-?}"; return
   fi
   _cid=$((0x$C_CID))
+  if [ -n "$G_LAT" ]; then
+    printf 'Mudi: %s %s (+-%sm) %s' "$(L approx. cca)" "${G_ADDR:-$G_LAT,$G_LON}" "${G_RNG:-?}" "$(maplink)" | ascii
+    return
+  fi
   printf 'Mudi cell %s-%s TAC %s CID %s eNB %s/%s B%s RSRP %s' "$C_MCC" "$C_MNC" \
     "$((0x$C_TAC))" "$_cid" "$((_cid / 256))" "$((_cid % 256))" "$C_BAND" "$C_RSRP"
 }
@@ -162,6 +200,7 @@ run() {  # run FIRSTWORD REST
       notify -b -t "Mudi info$SRC" "$(info_full)" ;;
     "$CMD_WHERE")
       cell
+      hex "$C_CID" && hex "$C_TAC" && locate "$((0x$C_CID))" "$((0x$C_TAC))"
       sms_reply "$(where_short)"
       notify -t "$(L "Mudi location" "Mudi poloha")$SRC" "$(where_full)" ;;
     "$CMD_FIX")

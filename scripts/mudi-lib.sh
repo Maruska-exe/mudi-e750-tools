@@ -12,6 +12,7 @@
 : "${BAT_WARN:=20}" "${BAT_URGENT:=15}" "${BAT_LAST:=11}" "${BAT_OFF:=10}"
 : "${TEMP_WARN:=45}" "${TEMP_CRIT:=51}" "${TEMP_RESET:=40}"
 : "${TEMP_COLD:=3}" "${TEMP_FREEZE:=0}" "${TEMP_COLD_RESET:=8}"
+: "${CELL_DB:=/etc/mudi-cells.csv}"
 
 SMS_OUT=/etc/spool/sms/outgoing/$MODEM_BUS
 
@@ -61,6 +62,15 @@ int() { case $1 in ''|-|*[!0-9-]*) return 1 ;; esac; }
 # put FILE VALUE - atomic write (temp + rename) flushed to flash, so a power
 # cut leaves either the old or the new value, never an empty file
 put() { printf '%s\n' "$2" > "$1.tmp" && mv "$1.tmp" "$1" && sync; }
+
+# UTF-8 Czech/Slovak/German letters -> ASCII (for 160-char GSM SMS),
+# anything else non-ASCII is dropped
+ascii() {
+  sed -e 's/á/a/g;s/č/c/g;s/ď/d/g;s/é/e/g;s/ě/e/g;s/í/i/g;s/ň/n/g;s/ó/o/g;s/ř/r/g;s/š/s/g;s/ť/t/g;s/ú/u/g;s/ů/u/g;s/ý/y/g;s/ž/z/g' \
+      -e 's/Á/A/g;s/Č/C/g;s/Ď/D/g;s/É/E/g;s/Ě/E/g;s/Í/I/g;s/Ň/N/g;s/Ó/O/g;s/Ř/R/g;s/Š/S/g;s/Ť/T/g;s/Ú/U/g;s/Ů/U/g;s/Ý/Y/g;s/Ž/Z/g' \
+      -e 's/ä/a/g;s/ö/o/g;s/ü/u/g;s/ß/ss/g;s/ľ/l/g;s/ĺ/l/g;s/ô/o/g;s/ŕ/r/g;s/Ä/A/g;s/Ö/O/g;s/Ü/U/g;s/Ľ/L/g' \
+  | tr -cd '\11\12\15\40-\176'
+}
 
 # lower-case, trimmed
 norm() { printf '%s' "$1" | tr 'A-Z' 'a-z' | sed 's/^[[:space:]]*//; s/[[:space:]]*$//'; }

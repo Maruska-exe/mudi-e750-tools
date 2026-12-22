@@ -112,7 +112,7 @@ answers to `NTFY_TOPIC`.
 | Word (default) | What it does |
 |---|---|
 | `info` | Battery, charging, temperature, cycles, operator, band, signal (RSRP/RSRQ/SINR), internet + ping, uptime, data since boot, Wi-Fi clients, outages today, SMS sent today |
-| `where` | Serving cell: MCC-MNC, TAC, CID, eNB/sector, band, RSRP. Look it up yourself on opencellid.org or cellmapper.net - the router never asks a geolocation service |
+| `where` | Approximate location from the serving cell: address (optional), coordinates + map link, and the raw cell (MCC-MNC, TAC, CID, eNB/sector, band, RSRP). See *Location for `where`* below |
 | `fix` | Restarts the modem (`AT+CFUN=1,1`), you get "internet OK" once it's back |
 | `poweroff` | Powers the router off |
 | `wipe CODE` | **Factory reset** (`firstboot`), only if `WIPE_CODE` is set. See below |
@@ -121,6 +121,29 @@ Each message is processed once (the position is saved *before* the command
 runs, so a power-off never repeats after the next boot) and commands older than
 10 minutes are ignored. Rename the words with `CMD_INFO`, `CMD_WHERE`,
 `CMD_FIX`, `CMD_OFF`. `BUTTONS=0` removes the buttons from notifications.
+
+### Location for `where` (optional)
+
+The router only knows *which cell* it uses, not where that cell is. Two
+optional steps turn it into an address - designed so that nobody learns where
+you are from your queries:
+
+1. **Offline cell database.** Create a free account at
+   [opencellid.org](https://opencellid.org), copy your API token, then run once
+   on the router: `mudi-celldb.sh`. It asks for the token (hidden, not stored),
+   downloads the export for your country and keeps only the LTE cells of your
+   own operator in `/etc/mudi-cells.csv` (a few hundred kB). The lookup then
+   happens **on the router** - OpenCelliD only ever sees one download per
+   country. Refresh it every few months the same way.
+2. **Street and town (opt-in).** Set
+   `GEOCODE_URL=https://nominatim.openstreetmap.org` and the coordinates are
+   turned into "street, district, town" via OpenStreetMap. Nominatim sees the
+   approximate coordinates of the cell - no account, no cell ID. Leave it empty
+   to stay fully offline (you get coordinates and a map link).
+
+Keep in mind this is the estimated position **of the cell**, not of you:
+usually a few hundred metres in towns, kilometres in the countryside. The SMS
+reply is transliterated to plain ASCII so it fits into one 160-character SMS.
 
 ### Commands by SMS (opt-in)
 
@@ -249,7 +272,9 @@ sed -i 's|^CMD_OFF=.*|CMD_OFF=vypni|; s|^CMD_WHERE=.*|CMD_WHERE=kde|; s|^CMD_FIX
 ```
 
 **Příkazy** (do kanálu `NTFY_CMD_TOPIC`, nebo tlačítkem pod notifikací):
-`info` (kompletní stav), `kde` (buňka pro dohledání polohy), `oprav` (restart
+`info` (kompletní stav), `kde` (přibližná poloha podle buňky – adresa
+a odkaz na mapu, když si jednou stáhneš offline databázi buněk příkazem
+`mudi-celldb.sh` a volitelně zapneš `GEOCODE_URL`), `oprav` (restart
 modemu), `vypni`, `wipe KÓD` (tovární reset, jen když nastavíš `WIPE_CODE`).
 **Přes SMS** to funguje i bez dat: nastav `SMS_CMD_PASS` a `SMS_CMD_ALLOW`
 a pošli na SIM routeru třeba `TvojeHeslo info`. Odpověď přijde SMSkou i do
