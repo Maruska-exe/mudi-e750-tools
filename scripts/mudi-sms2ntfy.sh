@@ -48,6 +48,7 @@ for f in "$DIR"/*; do
   if [ -n "$SMS_CMD_PASS" ] && /usr/bin/mudi-cmd.sh issms "$FROM" $TMP; then
     echo "$n" >> $SEEN
     mv "$f" "$STORE/"
+    sync                          # flash: a power cut must not lose it
     mv $TMP /tmp/mudi_smscmd.txt
     /usr/bin/mudi-cmd.sh sms "$FROM" /tmp/mudi_smscmd.txt
     continue

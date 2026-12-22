@@ -152,7 +152,7 @@ run() {  # run FIRSTWORD REST
     sms_reply "$M"; notify -u "$M"
     [ "$CH" = sms ] && sleep 15
     at 'AT+CMGD=1,4' >/dev/null       # SMS kept inside the modem
-    sleep 2
+    sleep 2; sync
     firstboot -y && reboot
     exit 0
   fi
@@ -177,6 +177,7 @@ run() {  # run FIRSTWORD REST
       M=$(L "Mudi: powering off on command" "Mudi: vypinam se na prikaz")
       sms_reply "$M"; notify -u "$M$SRC"
       sleep 5; [ "$CH" = sms ] && sleep 15
+      sync
       ubus call mcu cmd_json '{"poweroff":"1"}'
       exit 0 ;;
     *)
@@ -205,20 +206,31 @@ sms_parse() {
 
 poll() {
   [ -n "$NTFY_CMD_TOPIC" ] || exit 0
+  # right after boot the clock may still be wrong (no RTC, NTP not synced yet)
+  UP=$(cut -d. -f1 /proc/uptime)
+  [ "$UP" -ge 120 ] || exit 0
   SINCE=/etc/mudi-cmd.since
   J=/tmp/mudi_cmd.json
   # first run: only remember "now", never replay old commands
   if [ ! -f $SINCE ]; then date +%s > $SINCE; exit 0; fi
   curl -sf "$NTFY_SERVER/$NTFY_CMD_TOPIC/json?poll=1&since=$(cat $SINCE)" > $J || exit 0
   NOW=$(date +%s)
+  BOOT=$((NOW - UP))
   while read -r line; do
     [ "$(jsonfilter -s "$line" -e '@.event')" = "message" ] || continue
     T=$(jsonfilter -s "$line" -e '@.time')
     MSG=$(jsonfilter -s "$line" -e '@.message')
     # saved BEFORE running: a poweroff must never repeat after the next boot
     [ $((T + 1)) -gt "$(cat $SINCE)" ] && echo $((T + 1)) > $SINCE
+    sync                          # flash: a power cut must not lose it
     if [ $((NOW - T)) -gt 600 ]; then
       notify "$(L "Ignored a command older than 10 min" "Ignoruji prikaz starsi nez 10 min")"
+      continue
+    fi
+    # a power-off sent before this boot was meant for the previous run
+    _w=$(norm "$MSG")
+    if [ "${_w%% *}" = "$CMD_OFF" ] && [ "$T" -lt "$BOOT" ]; then
+      notify "$(L "Ignored a power-off sent before this boot" "Ignoruji vypnuti odeslane pred startem")"
       continue
     fi
     dispatch "$MSG" </dev/null

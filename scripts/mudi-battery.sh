@@ -18,7 +18,7 @@ if [ "$C" = "1" ]; then
   rm -f $F.1 $F.2 $F.3
 elif [ "$B" -le "$BAT_OFF" ]; then
   notify -u "$(L "Mudi: battery $B %, powering off!" "Mudi: baterie $B %, vypinam se!")"
-  sleep 5
+  sleep 5; sync
   ubus call mcu cmd_json '{"poweroff":"1"}'
 elif [ "$B" -le "$BAT_LAST" ] && [ ! -f $F.3 ]; then
   notify -u -b "$(L "Mudi: battery $B %! I power off at $BAT_OFF %, plug me in NOW!" \
