@@ -18,7 +18,7 @@
 . /usr/lib/mudi-lib.sh
 
 PEND=/tmp/mudi_net_pending          # sent by mudi-watchdog once internet works
-SMSCNT=/tmp/mudi_smscmd.count
+SMSCNT=$CNT_SMSCMD
 CH=ntfy; NUM=; SRC=
 
 CMD_INFO=$(norm "$CMD_INFO"); CMD_WHERE=$(norm "$CMD_WHERE")
@@ -70,12 +70,16 @@ info_collect() {
   done
   # outages today = watchdog log entries "fail #1" with today's date
   I_OUT=$(grep -c "^=== $(date '+%a %b %e') .* fail #1\$" /root/netlog.txt 2>/dev/null)
-  I_SMS=
-  if [ -n "$NTFY_SMS_TOPIC" ]; then
-    _n=0; _c=$(cat /tmp/mudi_ntfy2sms.count 2>/dev/null)
-    [ "${_c%% *}" = "$(date +%Y%m%d)" ] && _n=${_c#* }
-    I_SMS="$_n/$SMS_MAX"
-  fi
+}
+
+# SMS sent today: via ntfy (mudi-ntfy2sms) and replies to SMS commands.
+# Read when the message is written, so it already counts this reply.
+sms_line() {
+  _a=; _b=
+  [ -n "$NTFY_SMS_TOPIC" ] && _a="$(today $CNT_NTFY2SMS)/$SMS_MAX $(L sent odeslano)"
+  [ -n "$SMS_CMD_PASS" ] && _b="$(today $SMSCNT)/$SMS_CMD_MAX $(L replies odpovedi)"
+  [ -n "$_a$_b" ] || return 0
+  echo "✉️ $(L "SMS today" "SMS dnes"): $_a${_a:+${_b:+, }}$_b"
 }
 
 info_full() {
@@ -90,8 +94,7 @@ info_full() {
   echo "📊 $(L "Data since boot" "Data od startu"): ↓ $I_RX MB / ↑ $I_TX MB"
   echo "📱 $(L "Wi-Fi clients" "Pripojeno zarizeni"): $I_CL"
   echo "⚠️ $(L "Outages today" "Vypadky dnes"): ${I_OUT:-0}"
-  [ -n "$I_SMS" ] && echo "✉️ $(L "SMS sent today" "SMS odeslano dnes"): $I_SMS"
-  return 0
+  sms_line
 }
 
 info_short() {
@@ -169,14 +172,13 @@ where_short() {
 # SMS reply (only for SMS commands), limited to SMS_CMD_MAX per day
 sms_reply() {
   [ "$CH" = sms ] || return 0
-  _d=$(date +%Y%m%d); _n=0; _c=$(cat $SMSCNT 2>/dev/null)
-  [ "${_c%% *}" = "$_d" ] && _n=${_c#* }
+  _d=$(date +%Y%m%d); _n=$(today $SMSCNT)
   if [ "$_n" -ge "$SMS_CMD_MAX" ]; then
     notify "$(L "No SMS reply: daily limit of $SMS_CMD_MAX reached" \
                 "SMS odpoved neodeslana: denni limit $SMS_CMD_MAX vycerpan")"
     return 0
   fi
-  echo "$_d $((_n + 1))" > $SMSCNT
+  put $SMSCNT "$_d $((_n + 1))"
   sms_send "$NUM" "$1"
 }
 

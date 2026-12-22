@@ -51,7 +51,7 @@ else
   done
 fi
 chmod 600 $CONF
-for f in $CONF /etc/mudi-cells.csv /etc/mudi-sms2ntfy.seen /etc/mudi-ntfy2sms.allow /etc/mudi-ntfy2sms.since /etc/mudi-cmd.since; do
+for f in $CONF /etc/mudi-cells.csv /etc/mudi-ntfy2sms.count /etc/mudi-smscmd.count /etc/mudi-sms2ntfy.seen /etc/mudi-ntfy2sms.allow /etc/mudi-ntfy2sms.since /etc/mudi-cmd.since; do
   keep $f
 done
 

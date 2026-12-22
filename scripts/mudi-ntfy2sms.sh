@@ -8,13 +8,16 @@
 
 WL=/etc/mudi-ntfy2sms.allow          # optional whitelist, one number per line
 SINCE=/etc/mudi-ntfy2sms.since
-CNT=/tmp/mudi_ntfy2sms.count
+CNT=$CNT_NTFY2SMS                   # on flash: survives a reboot
 MAX=$SMS_MAX
 OUT=/etc/spool/sms/outgoing/$MODEM_BUS
 TMP=/etc/spool/sms/mudi_ntfy2sms.tmp  # same filesystem as OUT -> atomic mv
 J=/tmp/mudi_ntfy2sms.json
 
 note() { notify "$1"; }
+
+# right after boot the clock may still be wrong (no RTC, NTP not synced yet)
+[ "$(cut -d. -f1 /proc/uptime)" -ge 120 ] || exit 0
 
 # first run or damaged file: only remember "now", never replay old commands
 S=$(cat $SINCE 2>/dev/null)
@@ -47,10 +50,9 @@ while read -r line; do
     note "$(L "SMS NOT SENT: +$NUM is not whitelisted" "SMS NEODESLANA: +$NUM neni na whitelistu")"; continue
   fi
 
-  D=$(date +%Y%m%d); N=0
-  [ "$(cut -d' ' -f1 $CNT 2>/dev/null)" = "$D" ] && N=$(cut -d' ' -f2 $CNT)
+  D=$(date +%Y%m%d); N=$(today $CNT)
   if [ "$N" -ge "$MAX" ]; then note "$(L "SMS NOT SENT: daily limit of $MAX reached" "SMS NEODESLANA: denni limit $MAX vycerpan")"; continue; fi
-  echo "$D $((N + 1))" > $CNT
+  put $CNT "$D $((N + 1))"
 
   # smstools3 converts UTF-8 to UCS2 by itself when told so in the header
   printf 'To: %s\nAlphabet: UTF-8\n\n%s\n' "$NUM" "$TXT" > $TMP && mv $TMP "$OUT/ntfy2sms_$ID"

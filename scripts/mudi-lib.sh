@@ -15,6 +15,9 @@
 : "${CELL_DB:=/etc/mudi-cells.csv}"
 
 SMS_OUT=/etc/spool/sms/outgoing/$MODEM_BUS
+# daily SMS counters live on flash, so a reboot doesn't reset the limits
+CNT_NTFY2SMS=/etc/mudi-ntfy2sms.count
+CNT_SMSCMD=/etc/mudi-smscmd.count
 
 # L "english text" "czech text" -> prints the one for MSG_LANG
 L() { if [ "$MSG_LANG" = cs ]; then printf '%s' "$2"; else printf '%s' "$1"; fi; }
@@ -70,6 +73,15 @@ ascii() {
       -e 's/Á/A/g;s/Č/C/g;s/Ď/D/g;s/É/E/g;s/Ě/E/g;s/Í/I/g;s/Ň/N/g;s/Ó/O/g;s/Ř/R/g;s/Š/S/g;s/Ť/T/g;s/Ú/U/g;s/Ů/U/g;s/Ý/Y/g;s/Ž/Z/g' \
       -e 's/ä/a/g;s/ö/o/g;s/ü/u/g;s/ß/ss/g;s/ľ/l/g;s/ĺ/l/g;s/ô/o/g;s/ŕ/r/g;s/Ä/A/g;s/Ö/O/g;s/Ü/U/g;s/Ľ/L/g' \
   | tr -cd '\11\12\15\40-\176'
+}
+
+# today FILE - today's value of a "YYYYMMDD N" counter: 0 if the file is from
+# another day or missing; 999 (= limit reached, fail closed) if it is damaged
+today() {
+  _c=$(cat "$1" 2>/dev/null)
+  [ "${_c%% *}" = "$(date +%Y%m%d)" ] || { echo 0; return; }
+  _c=${_c#* }
+  if int "$_c"; then echo "$_c"; else echo 999; fi
 }
 
 # lower-case, trimmed
