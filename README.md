@@ -48,6 +48,8 @@ That's it - no file editing needed.
 
 ### Step by step (first time, no Linux knowledge needed)
 
+> 🛟 **Don't panic.** Afraid of the terminal? A point-and-click version, an app you install and set up right in the router's web interface, is in development. Until then, the steps below hold your hand.
+
 1. **Get a terminal on the router.** In the GL admin panel (usually
    `http://192.168.8.1`) go to *Applications → Plug-ins*, search for
    `luci-app-ttyd` and install it. Then open LuCI (*System → Advanced
@@ -289,6 +291,8 @@ smazání) přes ntfy **i přes SMS s heslem**, přeposílání SMS (i s diakrit
 data na displeji.
 
 ### Návod krok za krokem (i bez znalosti Linuxu)
+
+> 🛟 **Nepanikařte.** Bojíte se terminálu? Klikací verze, tedy aplikace, kterou si nainstalujete a nastavíte přímo ve webovém rozhraní routeru, je ve vývoji. Do té doby vás provede tenhle návod.
 
 1. **Terminál v routeru.** V administraci GL (obvykle `http://192.168.8.1`)
    otevři *Applications → Plug-ins*, vyhledej `luci-app-ttyd` a nainstaluj ho.
