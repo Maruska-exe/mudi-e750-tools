@@ -60,10 +60,18 @@ That's it - no file editing needed.
    Nothing to set up yet.
 3. **Paste the three install lines** from the box above into the terminal and
    press Enter. Wait for `Done.`
-4. **Subscribe to your topics.** The installer printed two names like
-   `mudi-3f9a…` and `mudi-cmd-81c2…`. In the ntfy app tap **+**, type the first
-   name, keep the default server `ntfy.sh`, subscribe. Do the same with the
-   second one. Treat both names like passwords.
+4. **Subscribe to your topics.** Don't make anything up and don't register
+   anywhere. **The installer created the topic names by itself** – random and
+   secret – and printed them at the end, for example:
+   ```
+   NTFY_TOPIC=mudi-3f9a…         ← the router writes to you here (notifications)
+   NTFY_CMD_TOPIC=mudi-cmd-81c2… ← you write to the router here (commands)
+   ```
+   The name is everything after `=`. You don't create the topic on ntfy.sh – it
+   exists as soon as you subscribe to it. In the ntfy app tap **+**, type the
+   first name, keep the server `ntfy.sh`, subscribe. Same with the second one.
+   Treat both names like passwords and never show them to anyone. Forgot them?
+   See *Your ntfy topics* below.
 5. **Try it.** Open the command topic in the ntfy app, type `info` into the
    message box at the bottom and send it. Within a minute a status report like
    the one in the picture arrives in the first topic. Tap **[Info]** under it to
@@ -84,8 +92,45 @@ is kept, new settings are appended with their defaults, the old
 Forgot the topics? Show them again with:
 
 ```sh
-grep NTFY_ /etc/mudi-tools.conf
+grep '^NTFY_' /etc/mudi-tools.conf
 ```
+
+### Your ntfy topics
+
+Everything is done in the **router's terminal** (step 1 above). Pick the
+situation that applies to you and do only that one.
+
+**A) I forgot my topic names.** Paste this line and press Enter:
+```sh
+grep '^NTFY_' /etc/mudi-tools.conf
+```
+It prints your topics, e.g. `NTFY_TOPIC=mudi-3f9a…`. The name is everything
+after `=`.
+
+**B) Someone may have seen my topic name** (a screenshot, a shared screen…).
+Create new topics. Copy the **whole block at once** and paste it:
+```sh
+R() { head -c 12 /dev/urandom | hexdump -v -e '12/1 "%02x"'; }
+sed -i "s|^NTFY_TOPIC=.*|NTFY_TOPIC=mudi-$(R)|; s|^NTFY_CMD_TOPIC=.*|NTFY_CMD_TOPIC=mudi-cmd-$(R)|" /etc/mudi-tools.conf
+grep '^NTFY_' /etc/mudi-tools.conf
+```
+The **new** names are printed at the end. Then in the ntfy app:
+1. **Unsubscribe from the old topics**: long-press them → *Unsubscribe*.
+2. **Add the new ones** with **+**, like during installation.
+3. Send `info` to the new command topic and check that the answer arrives.
+
+Buttons under **old** notifications won't work any more. That's fine – that's
+exactly why you changed the topics.
+
+**C) I want my own name.** In this line replace `WRITE-NAME-HERE` with your
+name first, and only then paste it:
+```sh
+sed -i 's|^NTFY_TOPIC=.*|NTFY_TOPIC=WRITE-NAME-HERE|' /etc/mudi-tools.conf
+```
+Rules for the name: only letters without accents, digits, `-` and `_`, no
+spaces. **The longer and more random, the safer** – whoever guesses the name
+can read your notifications. For the command topic do the same, just write
+`NTFY_CMD_TOPIC` instead of `NTFY_TOPIC`.
 
 ### Changing settings without an editor
 
@@ -309,10 +354,17 @@ data na displeji.
    sh mudi-e750-tools-main/install.sh
    ```
 
-4. **Přihlas se k odběru kanálů.** Instalátor na konci vypsal dva názvy, třeba
-   `mudi-3f9a…` a `mudi-cmd-81c2…`. V aplikaci ntfy ťukni na **+**, napiš první
-   název, server nech `ntfy.sh` a potvrď. Totéž udělej s druhým. Oba názvy ber
-   jako hesla – nikomu je neukazuj.
+4. **Přihlas se k odběru kanálů.** Nic nevymýšlej a nikde se neregistruj.
+   **Instalátor si názvy kanálů vytvořil sám** – náhodné a tajné – a na konci
+   instalace je vypsal, třeba:
+   ```
+   NTFY_TOPIC=mudi-3f9a…         ← sem ti Mudi píše (notifikace)
+   NTFY_CMD_TOPIC=mudi-cmd-81c2… ← sem píšeš ty jemu (příkazy)
+   ```
+   Název je všechno za `=`. Kanál na ntfy.sh nemusíš zakládat – vznikne tím, že
+   se k němu přihlásíš. V aplikaci ntfy ťukni na **+**, napiš první název,
+   server nech `ntfy.sh` a potvrď. Totéž s druhým. Oba názvy ber jako hesla
+   a nikomu je neukazuj. Když je zapomeneš, viz *Tvoje ntfy kanály* níže.
 5. **Vyzkoušej to.** Otevři v ntfy příkazový kanál (`mudi-cmd-…`), dole do
    pole napiš `info` a odešli. Do minuty ti do prvního kanálu přijde přehled
    jako na obrázku nahoře. Tlačítkem **[Info]** pod ním si ho obnovíš.
@@ -328,6 +380,42 @@ data na displeji.
 8. **Aktualizace:** znovu vlož ty tři řádky z bodu 3, nastavení zůstanou.
    **Odinstalace:** `sh /tmp/mudi-e750-tools-main/uninstall.sh` (po stažení),
    nebo smaž jednotlivé funkce v LuCI → System → Scheduled Tasks.
+
+### Tvoje ntfy kanály
+
+Všechno se dělá v **terminálu routeru** (krok 1 návodu). Vyber si situaci,
+která se tě týká, a udělej jen ji.
+
+**A) Zapomněla/zapomněl jsem názvy kanálů.** Vlož tenhle řádek a zmáčkni Enter:
+```sh
+grep '^NTFY_' /etc/mudi-tools.conf
+```
+Vypíše tvoje kanály, třeba `NTFY_TOPIC=mudi-3f9a…`. Název je všechno za `=`.
+
+**B) Někdo mohl vidět název mého kanálu** (screenshot, sdílená obrazovka…).
+Vytvoř nové kanály. Zkopíruj **celý blok najednou** a vlož ho:
+```sh
+R() { head -c 12 /dev/urandom | hexdump -v -e '12/1 "%02x"'; }
+sed -i "s|^NTFY_TOPIC=.*|NTFY_TOPIC=mudi-$(R)|; s|^NTFY_CMD_TOPIC=.*|NTFY_CMD_TOPIC=mudi-cmd-$(R)|" /etc/mudi-tools.conf
+grep '^NTFY_' /etc/mudi-tools.conf
+```
+Na konci se vypíšou **nové** názvy. Pak v aplikaci ntfy:
+1. **Odhlas staré kanály** – podrž na nich prst → *Unsubscribe*.
+2. **Přidej nové** přes **+**, jako při instalaci.
+3. Do nového příkazového kanálu pošli `info` a ověř, že odpověď přijde.
+
+Tlačítka pod **starými** notifikacemi už fungovat nebudou. To je v pořádku –
+právě proto jsi kanály měnil(a).
+
+**C) Chci vlastní název.** V tomhle řádku přepiš `SEM-NAPIS-NAZEV` na svůj
+název a teprve pak ho vlož:
+```sh
+sed -i 's|^NTFY_TOPIC=.*|NTFY_TOPIC=SEM-NAPIS-NAZEV|' /etc/mudi-tools.conf
+```
+Pravidla pro název: jen písmena bez diakritiky, čísla, `-` a `_`, bez mezer.
+**Čím delší a náhodnější, tím bezpečnější** – kdo název uhodne, čte tvoje
+notifikace. Pro příkazový kanál totéž, jen místo `NTFY_TOPIC` napiš
+`NTFY_CMD_TOPIC`.
 
 ### Co to umí
 
