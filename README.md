@@ -54,8 +54,19 @@ That's it - no file editing needed.
    `http://192.168.8.1`) go to *Applications → Plug-ins*, search for
    `luci-app-ttyd` and install it. Then open LuCI (*System → Advanced
    Settings*) and go to *Services → Terminal*. Log in as `root` with your
-   admin password. Tip: in the Terminal *Config* tab enable *Check origin* and
-   set *Max clients* to 1.
+   admin password.
+
+   **Then secure the terminal (important, don't skip).** In LuCI open
+   *Services → Terminal → Config* and set:
+   - **Check origin:** ticked. Without it, a foreign web page you happen to
+     have open could try to connect to the router's terminal.
+   - **Max clients:** `1` – only one person can have the terminal open.
+   - **Interface:** `lan` – the terminal is reachable only from your own
+     network, never from the internet.
+   - **Command:** `/bin/login` – the terminal always asks for the password.
+
+   Save with **Save & Apply**. *Interface* and *Command* are usually set like
+   this already, but checking costs nothing.
 2. **Install the ntfy app** on your phone (Google Play, F-Droid or App Store).
    Nothing to set up yet.
 3. **Paste the three install lines** from the box above into the terminal and
@@ -342,8 +353,19 @@ data na displeji.
 1. **Terminál v routeru.** V administraci GL (obvykle `http://192.168.8.1`)
    otevři *Applications → Plug-ins*, vyhledej `luci-app-ttyd` a nainstaluj ho.
    Pak otevři LuCI (*System → Advanced Settings*) a jdi do *Services →
-   Terminal*. Přihlas se jako `root` heslem do administrace. Tip: v záložce
-   *Config* zapni *Check origin* a *Max clients* nastav na 1.
+   Terminal*. Přihlas se jako `root` heslem do administrace.
+
+   **Pak zabezpeč terminál (důležité, nepřeskakuj).** V LuCI otevři
+   *Services → Terminal → Config* a nastav:
+   - **Check origin:** zaškrtnout. Bez toho by se k terminálu mohla zkusit
+     připojit cizí webová stránka, kterou máš zrovna otevřenou.
+   - **Max clients:** `1` – terminál smí mít otevřený jen jeden člověk.
+   - **Interface:** `lan` – terminál je dostupný jen z tvé sítě, nikdy
+     z internetu.
+   - **Command:** `/bin/login` – terminál vždy chce heslo.
+
+   Ulož tlačítkem **Save & Apply**. *Interface* a *Command* bývají nastavené
+   správně už ve výchozím stavu, ale kontrola nic nestojí.
 2. **Aplikace ntfy** do mobilu (Google Play, F-Droid nebo App Store). Zatím
    nic nenastavuj.
 3. **Vlož do terminálu tyhle tři řádky** a zmáčkni Enter. Počkej na `Done.`
