@@ -5,7 +5,9 @@
 #    looks online, yet nothing gets through (seen in a real outage: modem
 #    10.1.194.13, router 10.130.164.174). GL's own check_ip would catch this,
 #    but its monitor never runs when a SIM PIN is set. When the two addresses
-#    differ, the router's address is renewed (ifup) - seconds, not a restart.
+#    differ, udhcpc is told to release and get a new lease (signals USR2 +
+#    USR1) - about 2 seconds, the interface stays. (Don't use ifup on the _4
+#    interface: it is created by GL's qcm script and simply disappears.)
 # 2) Every run pings through the modem interface. On failure it logs the state
 # of every layer (radio cell, data context, sleep mode, router interface) to
 # /root/netlog.txt. After 2 failures in a row (~2 min) it restarts the modem
@@ -21,6 +23,13 @@ PEND=/tmp/mudi_net_pending
 RENEW=/tmp/mudi_net_lastrenew
 IFACE4=${MODEM_IFACE}_4
 
+# release + new DHCP lease, the interface itself stays up
+renew() {
+  P=$(cat "/var/run/udhcpc-$WWAN_DEV.pid" 2>/dev/null)
+  int "$P" && kill -0 "$P" 2>/dev/null || return 1
+  kill -USR2 "$P"; sleep 2; kill -USR1 "$P"
+}
+
 # The first 5 minutes after boot the modem is still connecting: a failed ping
 # then is not an outage (it would count in "outages today" and could even
 # restart the modem in the middle of its own start-up).
@@ -34,12 +43,14 @@ IIP=$(ifstatus "$IFACE4" 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].addre
 if [ -n "$MIP" ] && [ -n "$IIP" ] && [ "$MIP" != "$IIP" ]; then
   NOW=$(date +%s); R=$(cat $RENEW 2>/dev/null || echo 0)
   if [ $((NOW - R)) -ge 300 ]; then                  # at most once per 5 min
-    echo "=== $(date) === IP mismatch: modem $MIP, router $IIP >>> renew (ifup $IFACE4)" >> $LOG
     echo "$NOW" > $RENEW
-    L "Mudi: stale IP at $(date +%H:%M) (modem got a new one), address renewed" \
-      "Mudi: router mel v $(date +%H:%M) starou IP (modem dostal novou), adresa obnovena" > $PEND
-    ifup "$IFACE4"
-    exit 0          # next run checks the result; the modem restart stays as a backup
+    if renew; then
+      echo "=== $(date) === IP mismatch: modem $MIP, router $IIP >>> DHCP renew" >> $LOG
+      L "Mudi: stale IP at $(date +%H:%M) (modem got a new one), address renewed" \
+        "Mudi: router mel v $(date +%H:%M) starou IP (modem dostal novou), adresa obnovena" > $PEND
+      exit 0        # next run checks the result; the modem restart stays as a backup
+    fi
+    echo "=== $(date) === IP mismatch: modem $MIP, router $IIP >>> renew FAILED (no udhcpc)" >> $LOG
   fi
 fi
 
@@ -59,8 +70,9 @@ N=$(($(cat $CNT 2>/dev/null || echo 0) + 1)); echo $N > $CNT
   gl_modem -B "$MODEM_BUS" AT 'AT+QENG="servingcell"'
   gl_modem -B "$MODEM_BUS" AT 'AT+CGPADDR=1'
   gl_modem -B "$MODEM_BUS" AT 'AT+QSCLK?'
-  echo "iface up: $(ifstatus "${MODEM_IFACE}_4" | jsonfilter -e '@.up')"
-  echo "iface ip: $(ifstatus "${MODEM_IFACE}_4" | jsonfilter -e '@["ipv4-address"][0].address')"
+  S=$(ifstatus "$IFACE4" 2>/dev/null)
+  echo "iface up: $(jsonfilter -s "$S" -e '@.up' 2>/dev/null || echo missing)"
+  echo "iface ip: $(jsonfilter -s "$S" -e '@["ipv4-address"][0].address' 2>/dev/null || echo missing)"
 } >> $LOG 2>&1
 
 NOW=$(date +%s); L=$(cat $LAST 2>/dev/null || echo 0)

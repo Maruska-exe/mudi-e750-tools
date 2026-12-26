@@ -21,7 +21,7 @@ Everything runs on the stock GL.iNet firmware: plain BusyBox `sh`, cron and
 
 | Script | Runs | What it does |
 |---|---|---|
-| `mudi-watchdog.sh` | every minute | Fixes the most common Mudi outage within a minute: when the modem got a new IP after a signal drop but the router still uses the old one, it renews the router's address (seconds, no restart). Also pings through the modem; on failure logs the state of every layer to `/root/netlog.txt`, after ~2 min restarts the modem (`AT+CFUN=1,1`) and notifies you once the internet is back |
+| `mudi-watchdog.sh` | every minute | Fixes the most common Mudi outage within a minute: when the modem got a new IP after a signal drop but the router still uses the old one, it renews the router's address (DHCP release + renew, ~2 seconds, no restart). Also pings through the modem; on failure logs the state of every layer to `/root/netlog.txt`, after ~2 min restarts the modem (`AT+CFUN=1,1`) and notifies you once the internet is back |
 | `99-mudi-qsclk` (hotplug) | on modem up | Disables modem sleep (`AT+QSCLK=0,0`), which the modem forgets on every restart |
 | `mudi-battery.sh` | every 2 min | While discharging: warning at 20 %, urgent at 15 % and 11 % ("plug me in now"), notifies and powers off at 10 %. Notifications carry **[Power off] [Info]** buttons |
 | `mudi-temp.sh` | every 2 min | Hot: warning at 45 °C, urgent at 51 °C. Cold: warning at 3 °C, urgent at 0 °C (extra loud if it is charging in frost). Hysteresis, no spam |
@@ -302,8 +302,11 @@ the first 2 minutes after boot (the clock may still be wrong). For extra safety 
   address (`AT+CGPADDR` 10.1.194.13 vs interface 10.130.164.174). Everything
   looks online, nothing gets through, until the DHCP lease runs out (up to
   ~1 h). GL's `check_ip` would catch it, but never runs with a SIM PIN. The
-  watchdog compares both addresses every minute and runs `ifup` on the
-  `_4` interface when they differ.
+  watchdog compares both addresses every minute and, when they differ, makes
+  udhcpc release and renew its lease (`kill -USR2`, then `-USR1` on the pid in
+  `/var/run/udhcpc-wwan0.pid`) – about 2 s, the interface stays up. **Don't
+  use `ifup modem_1_1_2_4`**: that interface is created by GL's `qcm` script
+  and simply disappears (tested – only a modem restart brought it back).
 * **`AT+CFUN=1,1`** is a software equivalent of toggling standby: the modem
   reboots, re-enumerates and GL redials (including entering the stored PIN).
 * **`AT+QSCLK` is not persistent** – it's back to `1,1` after every reboot or
