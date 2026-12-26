@@ -13,6 +13,10 @@
 # /root/netlog.txt. After 2 failures in a row (~2 min) it restarts the modem
 # with AT+CFUN=1,1 (at most once per 10 min) and sends an ntfy notification
 # as soon as the internet is back. Run every minute from cron.
+# 3) At the first failure / stale IP it also saves the recent system log
+#    lines (modem, netifd, udhcpc, kernel) into netlog.txt - the RAM log is
+#    gone after some hours, this copy stays. netlog.txt is capped at 256 kB.
+# 4) A short outage that heals by itself is reported too.
 # Does nothing during the first 5 minutes after boot.
 . /usr/lib/mudi-lib.sh
 
@@ -21,6 +25,21 @@ CNT=/tmp/mudi_net_fails
 LAST=/tmp/mudi_net_lastfix
 PEND=/tmp/mudi_net_pending
 RENEW=/tmp/mudi_net_lastrenew
+FSTART=/tmp/mudi_net_failstart
+
+# copy the recent system log about the modem into netlog.txt (flash), so it
+# survives. Only modem/network lines - no Wi-Fi clients, logins, DHCP of LAN.
+snapshot() {
+  echo "--- system log (last lines about the modem) ---"
+  logread 2>/dev/null | grep -E 'netifd|udhcpc|mwan3|kernel|modem|mudi' | tail -n 80
+  echo "--- end of system log ---"
+}
+
+# keep netlog.txt below 256 kB (drop the oldest half)
+cap_log() {
+  [ "$(wc -c < $LOG 2>/dev/null || echo 0)" -gt 262144 ] || return 0
+  tail -c 131072 $LOG > $LOG.tmp && mv $LOG.tmp $LOG
+}
 IFACE4=${MODEM_IFACE}_4
 
 # release + new DHCP lease, the interface itself stays up
@@ -45,7 +64,8 @@ if [ -n "$MIP" ] && [ -n "$IIP" ] && [ "$MIP" != "$IIP" ]; then
   if [ $((NOW - R)) -ge 300 ]; then                  # at most once per 5 min
     echo "$NOW" > $RENEW
     if renew; then
-      echo "=== $(date) === IP mismatch: modem $MIP, router $IIP >>> DHCP renew" >> $LOG
+      { echo "=== $(date) === IP mismatch: modem $MIP, router $IIP >>> DHCP renew"; snapshot; } >> $LOG
+      cap_log
       L "Mudi: stale IP at $(date +%H:%M) (modem got a new one), address renewed" \
         "Mudi: router mel v $(date +%H:%M) starou IP (modem dostal novou), adresa obnovena" > $PEND
       exit 0        # next run checks the result; the modem restart stays as a backup
@@ -58,13 +78,19 @@ fi
 
 for h in 1.1.1.1 9.9.9.9; do
   if ping -I "$WWAN_DEV" -c 2 -W 3 -q $h >/dev/null 2>&1; then
-    [ -f $PEND ] && notify "$(cat $PEND)" && rm -f $PEND
+    if [ -f $PEND ]; then
+      notify "$(cat $PEND)" && rm -f $PEND $FSTART
+    elif [ -f $FSTART ]; then          # failed before, healed by itself
+      notify "$(L "Mudi: short internet outage at $(cat $FSTART), recovered by itself" \
+                  "Mudi: kratky vypadek internetu v $(cat $FSTART), obnovil se sam")" && rm -f $FSTART
+    fi
     echo 0 > $CNT
     exit 0
   fi
 done
 
 N=$(($(cat $CNT 2>/dev/null || echo 0) + 1)); echo $N > $CNT
+[ $N -eq 1 ] && date +%H:%M > $FSTART
 {
   echo "=== $(date) === fail #$N"
   gl_modem -B "$MODEM_BUS" AT 'AT+QENG="servingcell"'
@@ -73,7 +99,9 @@ N=$(($(cat $CNT 2>/dev/null || echo 0) + 1)); echo $N > $CNT
   S=$(ifstatus "$IFACE4" 2>/dev/null)
   echo "iface up: $(jsonfilter -s "$S" -e '@.up' 2>/dev/null || echo missing)"
   echo "iface ip: $(jsonfilter -s "$S" -e '@["ipv4-address"][0].address' 2>/dev/null || echo missing)"
+  [ $N -eq 1 ] && snapshot
 } >> $LOG 2>&1
+cap_log
 
 NOW=$(date +%s); L=$(cat $LAST 2>/dev/null || echo 0)
 if [ $N -ge 2 ] && [ $((NOW - L)) -ge 600 ]; then

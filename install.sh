@@ -55,6 +55,13 @@ for f in $CONF /etc/mudi-cells.csv /etc/mudi-ntfy2sms.count /etc/mudi-smscmd.cou
   keep $f
 done
 
+echo "== system log in RAM: at least 512 kB (~1 day of modem messages)"
+LS=$(uci -q get system.@system[0].log_size)
+if [ -z "$LS" ] || [ "$LS" -lt 512 ] 2>/dev/null; then
+  uci set system.@system[0].log_size=512 && uci commit system
+  /etc/init.d/log restart >/dev/null 2>&1    # note: clears the current RAM log once
+fi
+
 echo "== cron"
 touch $CRON
 # make sure the file ends with a newline before appending

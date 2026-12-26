@@ -21,7 +21,7 @@ Everything runs on the stock GL.iNet firmware: plain BusyBox `sh`, cron and
 
 | Script | Runs | What it does |
 |---|---|---|
-| `mudi-watchdog.sh` | every minute | Fixes the most common Mudi outage within a minute: when the modem got a new IP after a signal drop but the router still uses the old one, it renews the router's address (DHCP release + renew, ~2 seconds, no restart). Also pings through the modem; on failure logs the state of every layer to `/root/netlog.txt`, after ~2 min restarts the modem (`AT+CFUN=1,1`) and notifies you once the internet is back |
+| `mudi-watchdog.sh` | every minute | Fixes the most common Mudi outage within a minute: when the modem got a new IP after a signal drop but the router still uses the old one, it renews the router's address (DHCP release + renew, ~2 seconds, no restart). Also pings through the modem; on failure logs the state of every layer to `/root/netlog.txt`, after ~2 min restarts the modem (`AT+CFUN=1,1`) and notifies you once the internet is back. A short outage that heals by itself is reported too. At the first failure it copies the recent modem lines of the system log into `netlog.txt`, so they survive (the installer also raises the RAM log to 512 kB); `netlog.txt` is kept under 256 kB |
 | `99-mudi-qsclk` (hotplug) | on modem up | Disables modem sleep (`AT+QSCLK=0,0`), which the modem forgets on every restart |
 | `mudi-battery.sh` | every 2 min | While discharging: warning at 20 %, urgent at 15 % and 11 % ("plug me in now"), notifies and powers off at 10 %. Notifications carry **[Power off] [Info]** buttons |
 | `mudi-temp.sh` | every 2 min | Hot: warning at 45 °C, urgent at 51 °C. Cold: warning at 3 °C, urgent at 0 °C (extra loud if it is charging in frost). Hysteresis, no spam |
