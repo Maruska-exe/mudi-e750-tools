@@ -1,5 +1,22 @@
 # mudi-e750-tools
 
+> **Mudi randomly loses internet and the SIM has a PIN?** The simplest fix is
+> probably to turn the PIN off. With a PIN set, GL firmware 4.3.x doesn't notice
+> when the modem gets a new IP after a signal drop, so the router stays offline
+> while showing "connected". The admin panel can't turn the PIN off: put the SIM
+> into any phone → Settings → SIM card lock → off, put it back into the Mudi and
+> clear the PIN field in Internet → SIM 1 Settings. ⚠️ A SIM without a PIN can be
+> used by anyone who steals the router. Want to keep the PIN? The watchdog below
+> fixes the outage.
+>
+> 🇨🇿 **Mudi náhodně ztrácí internet a SIM má PIN?** Nejjednodušší oprava je
+> nejspíš PIN vypnout. S PINem firmware GL 4.3.x nepozná, že modem dostal po
+> výpadku signálu novou IP adresu, a router zůstane offline, i když ukazuje
+> „připojeno“. Administrace PIN vypnout neumí: dejte SIM do jakéhokoli mobilu →
+> Nastavení → Zámek SIM karty → vypnout, vraťte ji do Mudi a v Internet → SIM 1
+> Settings smažte pole PIN. ⚠️ SIM bez PINu může použít kdokoli, kdo router
+> ukradne. Chcete PIN nechat? Výpadek opraví watchdog níže.
+
 Small shell tools that make the **GL.iNet GL-E750 (Mudi)** portable 4G router
 look after itself: push notifications, a connectivity watchdog, battery and
 temperature guards, remote commands (status, cell location, modem restart,
