@@ -1,21 +1,24 @@
 # mudi-e750-tools
 
-> **Mudi randomly loses internet and the SIM has a PIN?** The simplest fix is
-> probably to turn the PIN off. With a PIN set, GL firmware 4.3.x doesn't notice
-> when the modem gets a new IP after a signal drop, so the router stays offline
-> while showing "connected". The admin panel can't turn the PIN off: put the SIM
-> into any phone → Settings → SIM card lock → off, put it back into the Mudi and
-> clear the PIN field in Internet → SIM 1 Settings. ⚠️ A SIM without a PIN can be
-> used by anyone who steals the router. Want to keep the PIN? The watchdog below
-> fixes the outage.
+> **Mudi randomly loses internet?** After a short signal drop the modem gets a
+> new IP from the operator, but the router keeps using the old one. It shows
+> "connected", yet nothing gets through, until the modem is restarted or the
+> lease expires (up to 2 hours). GL has its own check for this (`check_ip` in
+> `/lib/functions/modem.sh`, runs every 30 s), but it **never fires** when the
+> operator also assigns IPv6. The `grep -v '0.0.0.0'` filter, meant to skip "no
+> address", drops the whole line because the IPv6 address in dotted-byte form
+> contains zeros. It has nothing to do with the SIM PIN. Our `mudi-watchdog.sh`
+> detects and fixes this outage. Reported to GL.
 >
-> 🇨🇿 **Mudi náhodně ztrácí internet a SIM má PIN?** Nejjednodušší oprava je
-> nejspíš PIN vypnout. S PINem firmware GL 4.3.x nepozná, že modem dostal po
-> výpadku signálu novou IP adresu, a router zůstane offline, i když ukazuje
-> „připojeno“. Administrace PIN vypnout neumí: dejte SIM do jakéhokoli mobilu →
-> Nastavení → Zámek SIM karty → vypnout, vraťte ji do Mudi a v Internet → SIM 1
-> Settings smažte pole PIN. ⚠️ SIM bez PINu může použít kdokoli, kdo router
-> ukradne. Chcete PIN nechat? Výpadek opraví watchdog níže.
+> 🇨🇿 **Mudi náhodně ztrácí internet?** Po krátké ztrátě signálu dostane modem
+> od operátora novou IP adresu, ale router dál používá starou. Ukazuje
+> „připojeno“, ale nic neprojde, a tak to zůstane až do restartu modemu nebo
+> vypršení adresy (až 2 hodiny). GL má na tohle vlastní kontrolu (`check_ip`
+> v `/lib/functions/modem.sh`, běží každých 30 s), ta ale **nikdy nezasáhne**,
+> když operátor přidělí i IPv6 adresu. Filtr `grep -v '0.0.0.0'`, který má
+> vyřadit „žádná adresa“, zahodí celý řádek, protože IPv6 adresa zapsaná po
+> bajtech nuly obsahuje. S PINem to nesouvisí. Náš `mudi-watchdog.sh` tenhle
+> výpadek pozná a opraví. Nahlášeno GL.
 
 Small shell tools that make the **GL.iNet GL-E750 (Mudi)** portable 4G router
 look after itself: push notifications, a connectivity watchdog, battery and
@@ -310,9 +313,12 @@ the first 2 minutes after boot (the clock may still be wrong). For extra safety 
 * **The GL firmware doesn't really watch the connection.** Its
   `modem_net_monitor` (`/lib/functions/modem.sh`) exits immediately if a SIM PIN
   is configured, and even when it runs it only reacts when the interface has
-  *no IP*. The common Mudi failure – IP present, display says online, but no
-  data flows – is never detected. Only toggling standby helped. The watchdog
-  here tests real traffic and restarts the modem instead.
+  *no IP*. Its `check_ip` (every 30 s) should catch a stale IP, but it never
+  fires when the operator assigns IPv6: `grep -v '0.0.0.0'` drops the whole
+  `+CGPADDR` line because the dotted IPv6 part contains zeros
+  (`…134.90.0.0.0.0.38…`). So the common Mudi failure – IP present, display
+  says online, but no data flows – is never detected. Only toggling standby
+  helped. The watchdog here tests real traffic and restarts the modem instead.
 * **`AT+CFUN=1,1`** is a software equivalent of toggling standby: the modem
   reboots, re-enumerates and GL redials (including entering the stored PIN).
 * **`AT+QSCLK` is not persistent** – it's back to `1,1` after every reboot or
