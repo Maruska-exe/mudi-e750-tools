@@ -1,10 +1,16 @@
 #!/bin/sh
 # Connectivity watchdog + outage logger.
-# Every run pings through the modem interface. On failure it logs the state
+# 1) Stale IP check: after a radio drop the modem re-dials and gets a NEW
+#    address from the operator, but the router keeps using the old one - it
+#    looks online, yet nothing gets through (seen in a real outage: modem
+#    10.1.194.13, router 10.130.164.174). GL's own check_ip would catch this,
+#    but its monitor never runs when a SIM PIN is set. When the two addresses
+#    differ, the router's address is renewed (ifup) - seconds, not a restart.
+# 2) Every run pings through the modem interface. On failure it logs the state
 # of every layer (radio cell, data context, sleep mode, router interface) to
-# /root/netlog.txt. After 2 failures in a row (~4 min) it restarts the modem
+# /root/netlog.txt. After 2 failures in a row (~2 min) it restarts the modem
 # with AT+CFUN=1,1 (at most once per 10 min) and sends an ntfy notification
-# as soon as the internet is back. Run every 2 minutes from cron.
+# as soon as the internet is back. Run every minute from cron.
 # Does nothing during the first 5 minutes after boot.
 . /usr/lib/mudi-lib.sh
 
@@ -12,11 +18,32 @@ LOG=/root/netlog.txt
 CNT=/tmp/mudi_net_fails
 LAST=/tmp/mudi_net_lastfix
 PEND=/tmp/mudi_net_pending
+RENEW=/tmp/mudi_net_lastrenew
+IFACE4=${MODEM_IFACE}_4
 
 # The first 5 minutes after boot the modem is still connecting: a failed ping
 # then is not an outage (it would count in "outages today" and could even
 # restart the modem in the middle of its own start-up).
 [ "$(cut -d. -f1 /proc/uptime)" -ge 300 ] || exit 0
+
+# ---- 1) stale IP ------------------------------------------------------------
+# +CGPADDR: 1,"10.1.194.13,42.0.16..."  -> first field = IPv4 of the modem
+MIP=$(at 'AT+CGPADDR=1' | sed -n 's/^+CGPADDR: *[0-9]*,"\([0-9.]*\)[,"].*/\1/p' | head -n 1)
+case $MIP in *.*.*.*.*|0.0.0.0) MIP= ;; esac          # not an IPv4 / no address
+IIP=$(ifstatus "$IFACE4" 2>/dev/null | jsonfilter -e '@["ipv4-address"][0].address' 2>/dev/null)
+if [ -n "$MIP" ] && [ -n "$IIP" ] && [ "$MIP" != "$IIP" ]; then
+  NOW=$(date +%s); R=$(cat $RENEW 2>/dev/null || echo 0)
+  if [ $((NOW - R)) -ge 300 ]; then                  # at most once per 5 min
+    echo "=== $(date) === IP mismatch: modem $MIP, router $IIP >>> renew (ifup $IFACE4)" >> $LOG
+    echo "$NOW" > $RENEW
+    L "Mudi: stale IP at $(date +%H:%M) (modem got a new one), address renewed" \
+      "Mudi: router mel v $(date +%H:%M) starou IP (modem dostal novou), adresa obnovena" > $PEND
+    ifup "$IFACE4"
+    exit 0          # next run checks the result; the modem restart stays as a backup
+  fi
+fi
+
+# ---- 2) ping, log, modem restart ----------------------------------------------
 
 for h in 1.1.1.1 9.9.9.9; do
   if ping -I "$WWAN_DEV" -c 2 -W 3 -q $h >/dev/null 2>&1; then

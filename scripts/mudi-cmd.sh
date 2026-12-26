@@ -68,8 +68,8 @@ info_collect() {
   for i in $(iw dev 2>/dev/null | awk '$1 == "Interface" { print $2 }'); do
     I_CL=$((I_CL + $(iw dev "$i" station dump 2>/dev/null | grep -c '^Station')))
   done
-  # outages today = watchdog log entries "fail #1" with today's date
-  I_OUT=$(grep -c "^=== $(date '+%a %b %e') .* fail #1\$" /root/netlog.txt 2>/dev/null)
+  # outages today = watchdog log entries "fail #1" or "IP mismatch" of today
+  I_OUT=$(grep -cE "^=== $(date '+%a %b %e') .* (fail #1\$|IP mismatch)" /root/netlog.txt 2>/dev/null)
 }
 
 # SMS sent today: via ntfy (mudi-ntfy2sms) and replies to SMS commands.

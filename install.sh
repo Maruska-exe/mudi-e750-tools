@@ -61,12 +61,13 @@ touch $CRON
 [ -s $CRON ] && [ -n "$(tail -c 1 $CRON)" ] && echo >> $CRON
 sed -i '\|/usr/bin/mudi-remote-off.sh|d' $CRON
 sed -i 's|^\*/5 \* \* \* \* /usr/bin/mudi-battery.sh|*/2 * * * * /usr/bin/mudi-battery.sh|' $CRON
+sed -i 's|^\*/2 \* \* \* \* /usr/bin/mudi-watchdog.sh|* * * * * /usr/bin/mudi-watchdog.sh|' $CRON
 add() { grep -qF "$2" $CRON || echo "$1 $2" >> $CRON; }
 add "*/2 * * * *" /usr/bin/mudi-battery.sh
 add "*/2 * * * *" /usr/bin/mudi-temp.sh
 add "* * * * *"   /usr/bin/mudi-display.sh
 add "* * * * *"   /usr/bin/mudi-cmd.sh
-add "*/2 * * * *" /usr/bin/mudi-watchdog.sh
+add "* * * * *"   /usr/bin/mudi-watchdog.sh
 add "* * * * *"   /usr/bin/mudi-sms2ntfy.sh
 add "* * * * *"   /usr/bin/mudi-ntfy2sms.sh   # inactive until NTFY_SMS_TOPIC is set
 /etc/init.d/cron enable
