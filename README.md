@@ -1,29 +1,13 @@
 # mudi-e750-tools
 
-> **Mudi randomly loses internet?** After a short signal drop the modem gets a
-> new IP from the operator, but the router keeps using the old one. It shows
-> "connected", yet nothing gets through, until the modem is restarted or the
-> lease expires (up to 2 hours). GL has its own check for this (`check_ip` in
-> `/lib/functions/modem.sh`, runs every 30 s), but it **never fires** when the
-> operator also assigns IPv6. The `grep -v '0.0.0.0'` filter, meant to skip "no
-> address", drops the whole line because the IPv6 address in dotted-byte form
-> contains zeros. It has nothing to do with the SIM PIN. Our `mudi-watchdog.sh`
-> detects and fixes this outage. Reported to GL.
->
-> 🇨🇿 **Mudi náhodně ztrácí internet?** Po krátké ztrátě signálu dostane modem
-> od operátora novou IP adresu, ale router dál používá starou. Ukazuje
-> „připojeno“, ale nic neprojde, a tak to zůstane až do restartu modemu nebo
-> vypršení adresy (až 2 hodiny). GL má na tohle vlastní kontrolu (`check_ip`
-> v `/lib/functions/modem.sh`, běží každých 30 s), ta ale **nikdy nezasáhne**,
-> když operátor přidělí i IPv6 adresu. Filtr `grep -v '0.0.0.0'`, který má
-> vyřadit „žádná adresa“, zahodí celý řádek, protože IPv6 adresa zapsaná po
-> bajtech nuly obsahuje. S PINem to nesouvisí. Náš `mudi-watchdog.sh` tenhle
-> výpadek pozná a opraví. Nahlášeno GL.
+Shell tools for the **GL.iNet GL-E750 (Mudi)** portable 4G router, in two parts:
 
-Small shell tools that make the **GL.iNet GL-E750 (Mudi)** portable 4G router
-look after itself: push notifications, a connectivity watchdog, battery and
-temperature guards, remote commands (status, cell location, modem restart,
-power-off, wipe) via ntfy **or SMS**, SMS forwarding and live data on the OLED.
+1. **[Fix for random internet outages](#part-1-mudi-randomly-loses-internet)** –
+   probably why you are here.
+2. **[Everything else](#part-2-everything-else)** – push notifications, battery
+   and temperature guards, remote commands (status, cell location, modem
+   restart, power-off, wipe) via ntfy **or SMS**, SMS forwarding and live data
+   on the OLED.
 
 Everything runs on the stock GL.iNet firmware: plain BusyBox `sh`, cron and
 [ntfy](https://ntfy.sh) for notifications. No extra packages, no cloud account.
@@ -32,24 +16,59 @@ Everything runs on the stock GL.iNet firmware: plain BusyBox `sh`, cron and
 > EM060K modem, Czech carrier O2. Other versions may need small changes. Use at
 > your own risk.
 
-<p align="center"><img src="docs/info-notification.png" width="560" alt="info notification with [Power off] and [Info] buttons"><br>
-<sub>Reply to the <code>info</code> command (Czech messages, <code>MSG_LANG=cs</code>)</sub></p>
-
 🇨🇿 [Česky níže – včetně návodu krok za krokem](#česky)
 
-## Features
+# Part 1: Mudi randomly loses internet
 
-| Script | Runs | What it does |
-|---|---|---|
-| `mudi-watchdog.sh` | every 2 min | Pings through the modem. On failure logs the state of every layer to `/root/netlog.txt`; after ~4 min restarts the modem (`AT+CFUN=1,1`) and notifies you once the internet is back |
-| `99-mudi-qsclk` (hotplug) | on modem up | Disables modem sleep (`AT+QSCLK=0,0`), which the modem forgets on every restart |
-| `mudi-battery.sh` | every 2 min | While discharging: warning at 20 %, urgent at 15 % and 11 % ("plug me in now"), notifies and powers off at 10 %. Notifications carry **[Power off] [Info]** buttons |
-| `mudi-temp.sh` | every 2 min | Hot: warning at 45 °C, urgent at 51 °C. Cold: warning at 3 °C, urgent at 0 °C (extra loud if it is charging in frost). Hysteresis, no spam |
-| `mudi-cmd.sh` | every minute | Remote commands from anywhere (works behind CGNAT): status report, serving cell, modem restart, power-off, factory reset. Via a private ntfy topic, optionally also by **SMS with a password** - works even when mobile data is down |
-| `mudi-sms2ntfy.sh` | every minute | Forwards every SMS (incl. diacritics / UCS2) to ntfy, then marks it read so the envelope icon disappears |
-| `mudi-ntfy2sms.sh` | every minute | **Opt-in.** Send an SMS from the router's SIM by posting `NUMBER TEXT` to a private ntfy topic. You get the real result: sent ✅ or failed ❌ with the reason (UTF-8/diacritics, daily limit that survives a reboot, optional whitelist, stale commands ignored) |
-| `mudi-celldb.sh` | by hand, once | **Opt-in.** Downloads an offline database of your operator's cells, so `where` can show an approximate address |
-| `mudi-display.sh` | every minute | Battery %, temperature and charge cycles on the OLED (last screen, short-press the button) |
+### What happens
+
+After a short signal drop the modem gets a new IP from the operator, but the
+router keeps using the old one. It shows "connected", yet nothing gets through,
+until the modem is restarted or the lease expires (up to 2 hours).
+
+GL has its own check for this (`check_ip` in `/lib/functions/modem.sh`, runs
+every 30 s), but it **never fires** when the operator also assigns IPv6: the
+`grep -v '0.0.0.0'` filter, meant to skip "no address", drops the whole line
+because the IPv6 address in dotted-byte form contains zeros. Reported to GL.
+
+### The fix
+
+Install these tools ([Install](#install) below). `mudi-watchdog.sh` is part of them and
+needs no setup:
+
+* every 2 minutes it pings through the modem,
+* on failure it writes the state of every layer to `/root/netlog.txt`,
+* after ~4 minutes it restarts the modem (`AT+CFUN=1,1`) and, once the internet
+  is back, sends you an ntfy notification *"internet outage at 17:38, modem
+  restarted"*.
+
+A faster fix is in testing (branch `test`): it compares the modem's and the
+router's address every minute and renews the address in ~2 seconds, without a
+modem restart.
+
+### What does NOT help
+
+* **Turning off the SIM PIN** – GL's check doesn't depend on it.
+* **Turning off IPv6 in the GL admin panel** – that only affects the LAN side;
+  the modem still dials IPv4v6, so the operator assigns IPv6 to it anyway.
+* **`ifup modem_1_1_2_4`** – the interface disappears and only a modem restart
+  brings it back.
+
+### Details for the curious
+
+* **The GL firmware doesn't really watch the connection.** Its
+  `modem_net_monitor` (`/lib/functions/modem.sh`) exits immediately if a SIM PIN
+  is configured, and even when it runs it only reacts when the interface has
+  *no IP*. Its `check_ip` (every 30 s) should catch a stale IP, but it never
+  fires when the operator assigns IPv6: `grep -v '0.0.0.0'` drops the whole
+  `+CGPADDR` line because the dotted IPv6 part contains zeros
+  (`…134.90.0.0.0.0.38…`). So the common Mudi failure – IP present, display
+  says online, but no data flows – is never detected. Only toggling standby
+  helped. The watchdog here tests real traffic and restarts the modem instead.
+* **`AT+CFUN=1,1`** is a software equivalent of toggling standby: the modem
+  reboots, re-enumerates and GL redials (including entering the stored PIN).
+* **`AT+QSCLK` is not persistent** – it's back to `1,1` after every reboot or
+  standby toggle; hence the hotplug script.
 
 ## Install
 
@@ -162,6 +181,25 @@ Rules for the name: only letters without accents, digits, `-` and `_`, no
 spaces. **The longer and more random, the safer** – whoever guesses the name
 can read your notifications. For the command topic do the same, just write
 `NTFY_CMD_TOPIC` instead of `NTFY_TOPIC`.
+
+# Part 2: Everything else
+
+<p align="center"><img src="docs/info-notification.png" width="560" alt="info notification with [Power off] and [Info] buttons"><br>
+<sub>Reply to the <code>info</code> command (Czech messages, <code>MSG_LANG=cs</code>)</sub></p>
+
+## Features
+
+| Script | Runs | What it does |
+|---|---|---|
+| `mudi-watchdog.sh` | every 2 min | Pings through the modem. On failure logs the state of every layer to `/root/netlog.txt`; after ~4 min restarts the modem (`AT+CFUN=1,1`) and notifies you once the internet is back |
+| `99-mudi-qsclk` (hotplug) | on modem up | Disables modem sleep (`AT+QSCLK=0,0`), which the modem forgets on every restart |
+| `mudi-battery.sh` | every 2 min | While discharging: warning at 20 %, urgent at 15 % and 11 % ("plug me in now"), notifies and powers off at 10 %. Notifications carry **[Power off] [Info]** buttons |
+| `mudi-temp.sh` | every 2 min | Hot: warning at 45 °C, urgent at 51 °C. Cold: warning at 3 °C, urgent at 0 °C (extra loud if it is charging in frost). Hysteresis, no spam |
+| `mudi-cmd.sh` | every minute | Remote commands from anywhere (works behind CGNAT): status report, serving cell, modem restart, power-off, factory reset. Via a private ntfy topic, optionally also by **SMS with a password** - works even when mobile data is down |
+| `mudi-sms2ntfy.sh` | every minute | Forwards every SMS (incl. diacritics / UCS2) to ntfy, then marks it read so the envelope icon disappears |
+| `mudi-ntfy2sms.sh` | every minute | **Opt-in.** Send an SMS from the router's SIM by posting `NUMBER TEXT` to a private ntfy topic. You get the real result: sent ✅ or failed ❌ with the reason (UTF-8/diacritics, daily limit that survives a reboot, optional whitelist, stale commands ignored) |
+| `mudi-celldb.sh` | by hand, once | **Opt-in.** Downloads an offline database of your operator's cells, so `where` can show an approximate address |
+| `mudi-display.sh` | every minute | Battery %, temperature and charge cycles on the OLED (last screen, short-press the button) |
 
 ### Changing settings without an editor
 
@@ -310,19 +348,6 @@ the first 2 minutes after boot (the clock may still be wrong). For extra safety 
 
 ## Findings (things we learned the hard way)
 
-* **The GL firmware doesn't really watch the connection.** Its
-  `modem_net_monitor` (`/lib/functions/modem.sh`) exits immediately if a SIM PIN
-  is configured, and even when it runs it only reacts when the interface has
-  *no IP*. Its `check_ip` (every 30 s) should catch a stale IP, but it never
-  fires when the operator assigns IPv6: `grep -v '0.0.0.0'` drops the whole
-  `+CGPADDR` line because the dotted IPv6 part contains zeros
-  (`…134.90.0.0.0.0.38…`). So the common Mudi failure – IP present, display
-  says online, but no data flows – is never detected. Only toggling standby
-  helped. The watchdog here tests real traffic and restarts the modem instead.
-* **`AT+CFUN=1,1`** is a software equivalent of toggling standby: the modem
-  reboots, re-enumerates and GL redials (including entering the stored PIN).
-* **`AT+QSCLK` is not persistent** – it's back to `1,1` after every reboot or
-  standby toggle; hence the hotplug script.
 * **BusyBox cron does not treat `%` specially.** Unlike classic cron, writing
   `\%` in a crontab breaks the command (the backslash stays in).
 * **UCS2 SMS & shell variables:** messages with diacritics are stored by
@@ -362,14 +387,44 @@ MIT
 
 ## Česky
 
-Sada skriptů pro **GL.iNet GL-E750 (Mudi)**, které z něj udělají
-samoobslužný router: notifikace na mobil přes ntfy, hlídání výpadků internetu
-s automatickým restartem modemu, hlídání baterie (20/15/11/10 %) a teploty
-(horko i mráz), vzdálené příkazy (stav, buňka, restart modemu, vypnutí,
-smazání) přes ntfy **i přes SMS s heslem**, přeposílání SMS (i s diakritikou), odesílání SMS přes ntfy (volitelné) a živá
-data na displeji.
+Skripty pro **GL.iNet GL-E750 (Mudi)** ve dvou částech:
 
-### Návod krok za krokem (i bez znalosti Linuxu)
+1. **Oprava náhodných výpadků internetu** – nejspíš důvod, proč jsi tady.
+2. **Všechno ostatní** – notifikace na mobil přes ntfy, hlídání baterie
+   (20/15/11/10 %) a teploty (horko i mráz), vzdálené příkazy (stav, buňka,
+   restart modemu, vypnutí, smazání) přes ntfy **i přes SMS s heslem**,
+   přeposílání SMS (i s diakritikou), odesílání SMS přes ntfy (volitelné)
+   a živá data na displeji.
+
+### Část 1: Mudi náhodně ztrácí internet
+
+**Co se děje:** po krátké ztrátě signálu dostane modem od operátora novou IP
+adresu, ale router dál používá starou. Ukazuje „připojeno“, ale nic neprojde,
+a tak to zůstane až do restartu modemu nebo vypršení adresy (až 2 hodiny).
+GL má na tohle vlastní kontrolu (`check_ip` v `/lib/functions/modem.sh`, běží
+každých 30 s), ta ale **nikdy nezasáhne**, když operátor přidělí i IPv6
+adresu: filtr `grep -v '0.0.0.0'`, který má vyřadit „žádná adresa“, zahodí
+celý řádek, protože IPv6 adresa zapsaná po bajtech nuly obsahuje. Nahlášeno GL.
+
+**Oprava:** nainstaluj tyhle skripty podle návodu níže. Je mezi nimi
+`mudi-watchdog.sh` a nic se na něm nenastavuje:
+
+* každé 2 minuty zkusí ping přes modem,
+* když selže, zapíše stav všech vrstev do `/root/netlog.txt`,
+* po zhruba 4 minutách restartuje modem (`AT+CFUN=1,1`) a jakmile internet
+  zase jede, pošle ti do ntfy *„výpadek internetu v 17:38, modem restartován“*.
+
+Rychlejší oprava je v testu (větev `test`): každou minutu porovná adresu
+modemu a routeru a obnoví adresu za ~2 vteřiny, bez restartu modemu.
+
+**Co NEpomůže:**
+
+* **vypnout PIN na SIM** – kontrola GL na něm nezávisí,
+* **vypnout IPv6 v administraci GL** – to platí jen pro zařízení na Wi-Fi,
+  modem se dál připojuje jako IPv4v6 a operátor mu IPv6 přidělí stejně,
+* **`ifup modem_1_1_2_4`** – rozhraní zmizí a vrátí ho jen restart modemu.
+
+#### Návod krok za krokem (i bez znalosti Linuxu)
 
 > 🛟 **Nepanikařte.** Bojíte se terminálu? Klikací verze, tedy aplikace, kterou si nainstalujete a nastavíte přímo ve webovém rozhraní routeru, je ve vývoji. Do té doby vás provede tenhle návod.
 
@@ -426,7 +481,7 @@ data na displeji.
    **Odinstalace:** `sh /tmp/mudi-e750-tools-main/uninstall.sh` (po stažení),
    nebo smaž jednotlivé funkce v LuCI → System → Scheduled Tasks.
 
-### Tvoje ntfy kanály
+#### Tvoje ntfy kanály
 
 Všechno se dělá v **terminálu routeru** (krok 1 návodu). Vyber si situaci,
 která se tě týká, a udělej jen ji.
@@ -462,7 +517,7 @@ Pravidla pro název: jen písmena bez diakritiky, čísla, `-` a `_`, bez mezer.
 notifikace. Pro příkazový kanál totéž, jen místo `NTFY_TOPIC` napiš
 `NTFY_CMD_TOPIC`.
 
-### Co to umí
+### Část 2: Co dalšího to umí
 
 **Příkazy** (do kanálu `NTFY_CMD_TOPIC`, nebo tlačítkem pod notifikací):
 `info` (kompletní stav), `kde` (přibližná poloha podle buňky – adresa
