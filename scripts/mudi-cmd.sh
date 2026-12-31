@@ -257,6 +257,7 @@ sms_parse() {
 
 poll() {
   [ -n "$NTFY_CMD_TOPIC" ] || exit 0
+  lock cmd
   # right after boot the clock may still be wrong (no RTC, NTP not synced yet)
   UP=$(cut -d. -f1 /proc/uptime)
   [ "$UP" -ge 120 ] || exit 0
@@ -266,7 +267,7 @@ poll() {
   # ntfy then returned ALL cached commands): start from "now", never replay.
   S=$(cat $SINCE 2>/dev/null)
   if ! int "$S" || [ "$S" -lt 1000000000 ]; then put $SINCE "$(date +%s)"; exit 0; fi
-  curl -sf "$NTFY_SERVER/$NTFY_CMD_TOPIC/json?poll=1&since=$S" > $J || exit 0
+  curl -sf $CURL_LIM "$NTFY_SERVER/$NTFY_CMD_TOPIC/json?poll=1&since=$S" > $J || exit 0
   NOW=$(date +%s)
   BOOT=$((NOW - UP))
   OLD=0

@@ -45,7 +45,7 @@ notify() {
     shift
   done
   _m=$1
-  set -- -sf -o /dev/null
+  set -- -sf $CURL_LIM -o /dev/null
   [ -n "$_u" ] && set -- "$@" -H "Priority: urgent"
   [ -n "$_t" ] && set -- "$@" -H "Title: $_t"
   [ -n "$_b" ] && [ "$BUTTONS" = 1 ] && [ -n "$NTFY_CMD_TOPIC" ] && set -- "$@" -H "Actions: $(buttons)"
@@ -76,6 +76,30 @@ sms_send() {
 
 # integer?
 int() { case $1 in ''|-|*[!0-9-]*) return 1 ;; esac; }
+
+# curl limits: when the router looks online but nothing gets through, curl
+# would otherwise hang for minutes (and cron would start the next run on top)
+CURL_LIM="--connect-timeout 10 -m 20"
+
+# lock NAME: only one instance of a script at a time. A second one started by
+# cron while the first is still busy just exits. A lock left behind by a
+# killed run (power cut is fine - /tmp is RAM) or held for over 10 minutes
+# (something hangs) is taken over, so a stuck run can't block it forever.
+lock() {
+  _ld=/tmp/mudi-$1.lock
+  if ! mkdir $_ld 2>/dev/null; then
+    read _lp _lt < $_ld/pid 2>/dev/null
+    int "$_lp" && kill -0 "$_lp" 2>/dev/null && int "$_lt" \
+      && [ $(($(date +%s) - _lt)) -lt 600 ] && exit 0
+    rm -rf $_ld; mkdir $_ld 2>/dev/null || exit 0
+  fi
+  echo "$$ $(date +%s)" > $_ld/pid
+  # only the locking shell removes it, not a background ( ... ) & subshell,
+  # which inherits the trap ($$ is the same there, /proc/self is not)
+  read _lme _r < /proc/self/stat
+  trap '_x=; read _x _r < /proc/self/stat; [ "$_x" = "$_lme" ] && rm -rf $_ld' EXIT
+  trap 'exit 1' INT TERM
+}
 
 # put FILE VALUE - atomic write (temp + rename) flushed to flash, so a power
 # cut leaves either the old or the new value, never an empty file

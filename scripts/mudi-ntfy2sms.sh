@@ -5,6 +5,7 @@
 # to NTFY_TOPIC. Run every minute from cron.
 . /usr/lib/mudi-lib.sh
 [ -n "$NTFY_SMS_TOPIC" ] || exit 0
+lock ntfy2sms
 
 WL=/etc/mudi-ntfy2sms.allow          # optional whitelist, one number per line
 SINCE=/etc/mudi-ntfy2sms.since
@@ -23,7 +24,7 @@ note() { notify "$1"; }
 S=$(cat $SINCE 2>/dev/null)
 if ! int "$S" || [ "$S" -lt 1000000000 ]; then put $SINCE "$(date +%s)"; exit 0; fi
 
-curl -sf "$NTFY_SERVER/$NTFY_SMS_TOPIC/json?poll=1&since=$S" > $J || exit 0
+curl -sf $CURL_LIM "$NTFY_SERVER/$NTFY_SMS_TOPIC/json?poll=1&since=$S" > $J || exit 0
 NOW=$(date +%s)
 
 while read -r line; do
@@ -39,6 +40,11 @@ while read -r line; do
   if [ $((NOW - T)) -gt 600 ]; then note "$(L "SMS NOT SENT: command older than 10 min" "SMS NEODESLANA: prikaz starsi nez 10 min")"; continue; fi
 
   NUM=$(echo "${MSG%% *}" | tr -d '+')
+  # digits only: a line break in the number would slip a second "To:" line
+  # into the SMS file and get around the whitelist
+  case $NUM in ''|*[!0-9]*)
+    note "$(L "SMS NOT SENT: format is NUMBER TEXT" "SMS NEODESLANA: format je CISLO TEXT")"; continue ;;
+  esac
   TXT=${MSG#* }
   if [ -n "$SMS_DEFAULT_CC" ] && [ ${#NUM} -le 10 ]; then NUM="$SMS_DEFAULT_CC${NUM#0}"; fi
 

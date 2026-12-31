@@ -11,6 +11,7 @@ STORE=/etc/spool/sms/storage/$MODEM_BUS
 SEEN=/etc/mudi-sms2ntfy.seen
 TMP=/tmp/mudi_sms2ntfy.txt
 URL="$NTFY_SERVER/$NTFY_TOPIC"
+lock sms2ntfy
 
 # print one byte given its decimal value
 o() { printf "\\$(printf %03o "$1")"; }
@@ -55,7 +56,7 @@ for f in "$DIR"/*; do
   fi
   # Send first; only then remember it and mark it read. If sending fails
   # (no internet), the SMS stays unread and is retried next minute.
-  curl -sf -o /dev/null -H "Title: $(L "SMS from" "SMS od") +$FROM" --data-binary @$TMP "$URL" \
+  curl -sf $CURL_LIM -o /dev/null -H "Title: $(L "SMS from" "SMS od") +$FROM" --data-binary @$TMP "$URL" \
     && echo "$n" >> $SEEN \
     && mv "$f" "$STORE/"
 done

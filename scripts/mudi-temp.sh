@@ -24,17 +24,21 @@ elif [ "$T" -lt "$TEMP_RESET" ]; then
   rm -f $F.warn $F.crit
 fi
 
-if [ "$T" -le "$TEMP_FREEZE" ] && [ ! -f $F.freeze ]; then
-  if [ "$C" = "1" ]; then
-    M=$(L "Mudi: $V C and CHARGING! Unplug it, charging in frost damages the battery!" \
-          "Mudi: $V C a NABIJI SE! Odpoj ho, nabijeni v mrazu nici baterii!")
-  else
-    M=$(L "Mudi: $V C! Frost - don't charge it, move it somewhere warm!" \
-          "Mudi: $V C! Mraz - nenabijej ho, dej ho do tepla!")
+# charging in frost has its own flag: plugging the charger in AFTER the frost
+# warning must still raise the alarm. Re-armed when it stops charging.
+[ "$C" = "1" ] || rm -f $F.frzchg
+if [ "$T" -le "$TEMP_FREEZE" ]; then
+  if [ "$C" = "1" ] && [ ! -f $F.frzchg ]; then
+    notify -u "$(L "Mudi: $V C and CHARGING! Unplug it, charging in frost damages the battery!" \
+                   "Mudi: $V C a NABIJI SE! Odpoj ho, nabijeni v mrazu nici baterii!")" \
+      && touch $F.frzchg $F.freeze $F.cold
+  elif [ ! -f $F.freeze ]; then
+    notify -u "$(L "Mudi: $V C! Frost - don't charge it, move it somewhere warm!" \
+                   "Mudi: $V C! Mraz - nenabijej ho, dej ho do tepla!")" \
+      && touch $F.freeze $F.cold
   fi
-  notify -u "$M" && touch $F.freeze $F.cold
 elif [ "$T" -le "$TEMP_COLD" ] && [ ! -f $F.cold ]; then
   notify "$(L "Mudi: only $V C, it's cold" "Mudi: jen $V C, je mu zima")" && touch $F.cold
 elif [ "$T" -ge "$TEMP_COLD_RESET" ]; then
-  rm -f $F.cold $F.freeze
+  rm -f $F.cold $F.freeze $F.frzchg
 fi
