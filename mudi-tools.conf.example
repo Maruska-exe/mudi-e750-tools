@@ -60,6 +60,8 @@ BAT_WARN=20      # % - warning
 BAT_URGENT=15    # % - urgent warning
 BAT_LAST=11      # % - urgent "plug me in now"
 BAT_OFF=10       # % - notify and power off
+BAT_EMERG=3      # % - after you switch it back on below BAT_OFF (emergency
+                 #     mode) it runs on and powers off cleanly here instead
 
 # ---- temperature (C, sensor inside the case) ------------------------------------
 TEMP_WARN=45     # hot warning

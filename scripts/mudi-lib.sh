@@ -9,7 +9,7 @@
 : "${MODEM_BUS:=1-1.2}" "${MODEM_IFACE:=modem_1_1_2}" "${WWAN_DEV:=wwan0}"
 : "${CMD_OFF:=${OFF_WORD:-poweroff}}" "${CMD_INFO:=info}" "${CMD_WHERE:=where}" "${CMD_FIX:=fix}"
 : "${BUTTONS:=1}" "${SMS_CMD_MAX:=10}" "${SMS_MAX:=20}"
-: "${BAT_WARN:=20}" "${BAT_URGENT:=15}" "${BAT_LAST:=11}" "${BAT_OFF:=10}"
+: "${BAT_WARN:=20}" "${BAT_URGENT:=15}" "${BAT_LAST:=11}" "${BAT_OFF:=10}" "${BAT_EMERG:=3}"
 : "${TEMP_WARN:=45}" "${TEMP_CRIT:=51}" "${TEMP_RESET:=40}"
 : "${TEMP_COLD:=3}" "${TEMP_FREEZE:=0}" "${TEMP_COLD_RESET:=8}"
 : "${CELL_DB:=/etc/mudi-cells.csv}"
